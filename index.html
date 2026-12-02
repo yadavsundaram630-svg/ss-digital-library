@@ -26,7 +26,7 @@
 
   <!-- Top Sticky Navigation Bar -->
   <header class="border-b border-slate-800/80 bg-[#090d1a]/95 backdrop-blur-md sticky top-0 z-40 px-3.5 sm:px-8 py-3 flex justify-between items-center shadow-lg">
-    <div class="flex items-center gap-2.5 sm:gap-3 cursor-pointer" onclick="switchRole('public')">
+    <div class="flex items-center gap-2.5 sm:gap-3 cursor-pointer" onclick="window.scrollTo({top:0, behavior:'smooth'})">
       <div class="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 font-bold text-base flex-shrink-0">
         <i class="fa-solid fa-graduation-cap"></i>
       </div>
@@ -40,35 +40,27 @@
     </div>
     
     <div id="navActionArea" class="flex items-center gap-1.5 sm:gap-2">
-      <!-- Dynamic Buttons via JS -->
+      <!-- Injected Dynamically via JS -->
     </div>
   </header>
 
-  <!-- App Main Content Container -->
+  <!-- Single Unified Main Content Container -->
   <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6" id="appMain">
-    <!-- View Switcher Content -->
+    <!-- Full Unified Single Page Layout Loads Here -->
   </main>
 
-  <!-- Toast Notification System (Replaces browser popups) -->
-  <div id="toastNotification" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
-    <div class="bg-[#0f172a] border border-slate-700 shadow-2xl rounded-2xl px-4 py-3 flex items-center gap-3 text-xs text-white max-w-sm">
-      <span id="toastIcon" class="text-blue-400 text-base"><i class="fa-solid fa-circle-info"></i></span>
-      <p id="toastMessage" class="flex-1 font-medium leading-snug"></p>
-    </div>
-  </div>
-
-  <!-- Hidden Printable Invoice Slip -->
+  <!-- Hidden Print Engine for Fee Receipts and PDF -->
   <div id="printableSlipContainer" class="hidden"></div>
 
-  <!-- Reusable Glass Modal Popup -->
-  <div id="modalOverlay" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3 sm:p-4">
-    <div id="modalContent" class="bg-[#0d1424] border border-slate-800 w-full max-w-lg rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-2xl overflow-y-auto max-h-[92vh] text-slate-200 custom-scroll">
+  <!-- Reusable Glass Modal Container -->
+  <div id="modalOverlay" class="fixed inset-0 bg-black/85 z-50 hidden flex items-center justify-center p-3 sm:p-4">
+    <div id="modalContent" class="bg-[#0d1424] border border-slate-700 w-full max-w-lg rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-2xl overflow-y-auto max-h-[92vh] text-slate-200 custom-scroll">
       <!-- Injected Modal Content -->
     </div>
   </div>
 
   <script>
-    // 1. Firebase Configuration & Realtime Setup
+    // 1. Firebase Initialization
     const firebaseConfig = {
       apiKey: "AIzaSyBm8qhsGQi-8_zgpcNeA9uL269epXXluCQ",
       authDomain: "ss-digital-library-c3d3f.firebaseapp.com",
@@ -84,15 +76,14 @@
     const db = firebase.database();
     const studentsRef = db.ref("ss_library_students");
     const settingsRef = db.ref("ss_library_settings");
-    const complaintsRef = db.ref("ss_library_complaints");
 
     // Local State
     let studentsData = [];
-    let complaintsData = [];
     let systemSettings = {
-      adminUser: "Sarvesh",
-      adminPin: "6391",
-      ownerPhone: "916391673051",
+      ownerUsername: "Sarvesh",
+      ownerPassword: "Sarvesh@123",
+      ownerUpi: "sarvesh@upi",
+      ownerQrUrl: "",
       wifiName: "SS_Digital_5G",
       wifiPass: "SS@Prayagraj99",
       shift1Fee: 200,
@@ -103,37 +94,13 @@
       notice2: "New high-speed connection is installed. Log in through the Student Portal with your phone number to access your Wi-Fi password."
     };
 
-    let currentRole = sessionStorage.getItem('ss_current_role') || 'public';
-    let loggedInStudentPhone = sessionStorage.getItem('ss_student_phone') || null;
+    let currentRole = 'public'; // 'public', 'owner', 'student'
     let loggedInStudent = null;
     let selectedShift = 'shift1';
-    let filterStatus = 'all';
-    let searchKeyword = '';
+    let rosterFilterStatus = 'all';
+    let rosterSearchKeyword = '';
 
-    // Modern In-App Toast
-    function showToast(message, type = 'info') {
-      const toast = document.getElementById('toastNotification');
-      const msg = document.getElementById('toastMessage');
-      const icon = document.getElementById('toastIcon');
-
-      msg.textContent = message;
-      if (type === 'success') {
-        icon.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
-      } else if (type === 'error') {
-        icon.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-400"></i>';
-      } else {
-        icon.innerHTML = '<i class="fa-solid fa-circle-info text-blue-400"></i>';
-      }
-
-      toast.classList.remove('translate-y-20', 'opacity-0');
-      toast.classList.add('translate-y-0', 'opacity-100');
-
-      setTimeout(() => {
-        toast.classList.remove('translate-y-0', 'opacity-100');
-        toast.classList.add('translate-y-20', 'opacity-0');
-      }, 3500);
-    }
-
+    // Date Utilities
     function getTodayString() {
       const d = new Date();
       return d.toISOString().split('T')[0];
@@ -146,70 +113,74 @@
     }
 
     function getDaysDiff(targetDateStr) {
+      if (!targetDateStr) return 0;
       const today = new Date(getTodayString());
       const target = new Date(targetDateStr);
-      const diffTime = target - today;
-      return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      return Math.ceil((target - today) / (1000 * 60 * 60 * 24));
     }
 
-    // 2. Real-time Firebase Listeners
+    // Session Management with Persistence
+    function restoreSession() {
+      const savedRole = localStorage.getItem("ss_session_role");
+      const savedStudentPhone = localStorage.getItem("ss_session_student_phone");
+
+      if (savedRole === 'owner') {
+        currentRole = 'owner';
+      } else if (savedRole === 'student' && savedStudentPhone) {
+        currentRole = 'student';
+        const st = studentsData.find(s => s.phone === savedStudentPhone);
+        if (st) loggedInStudent = st;
+      } else {
+        currentRole = 'public';
+        loggedInStudent = null;
+      }
+    }
+
+    // 2. Realtime Listeners
     studentsRef.on('value', (snapshot) => {
       const val = snapshot.val();
       studentsData = val ? (Array.isArray(val) ? val : Object.values(val)) : [];
-      if (loggedInStudentPhone) {
-        loggedInStudent = studentsData.find(s => s.phone === loggedInStudentPhone) || null;
+      
+      const savedStudentPhone = localStorage.getItem("ss_session_student_phone");
+      if (savedStudentPhone) {
+        const found = studentsData.find(s => s.phone === savedStudentPhone);
+        if (found) loggedInStudent = found;
       }
-      renderCurrentView();
+      renderUnifiedHomepage();
     });
 
     settingsRef.on('value', (snapshot) => {
       const val = snapshot.val();
       if (val) systemSettings = Object.assign(systemSettings, val);
-      renderCurrentView();
-    });
-
-    complaintsRef.on('value', (snapshot) => {
-      const val = snapshot.val();
-      complaintsData = val ? (Array.isArray(val) ? val : Object.values(val)) : [];
-      if (currentRole === 'owner') renderOwnerView();
+      renderUnifiedHomepage();
     });
 
     function syncStudents() { studentsRef.set(studentsData); }
     function syncSettings() { settingsRef.set(systemSettings); }
-    function syncComplaints() { complaintsRef.set(complaintsData); }
 
-    // Role Router & Session Management
-    function switchRole(role, studentObj = null) {
+    function setRole(role, studentObj = null) {
       currentRole = role;
-      sessionStorage.setItem('ss_current_role', role);
+      loggedInStudent = studentObj;
 
+      localStorage.setItem("ss_session_role", role);
       if (role === 'student' && studentObj) {
-        loggedInStudent = studentObj;
-        loggedInStudentPhone = studentObj.phone;
-        sessionStorage.setItem('ss_student_phone', studentObj.phone);
+        localStorage.setItem("ss_session_student_phone", studentObj.phone);
       } else if (role !== 'student') {
-        loggedInStudent = null;
-        loggedInStudentPhone = null;
-        sessionStorage.removeItem('ss_student_phone');
+        localStorage.removeItem("ss_session_student_phone");
       }
 
-      renderCurrentView();
+      renderUnifiedHomepage();
     }
 
-    function renderCurrentView() {
-      renderNav();
-      const main = document.getElementById('appMain');
-      if (currentRole === 'public') renderPublicHome(main);
-      else if (currentRole === 'owner') renderOwnerView(main);
-      else if (currentRole === 'student') {
-        if (!loggedInStudent && loggedInStudentPhone) {
-          loggedInStudent = studentsData.find(s => s.phone === loggedInStudentPhone);
-        }
-        if (loggedInStudent) renderStudentView(main);
-        else switchRole('public');
-      }
+    function logoutUser() {
+      localStorage.removeItem("ss_session_role");
+      localStorage.removeItem("ss_session_student_phone");
+      currentRole = 'public';
+      loggedInStudent = null;
+      renderUnifiedHomepage();
     }
 
+    // Navigation Render
     function renderNav() {
       const nav = document.getElementById('navActionArea');
       if (currentRole === 'public') {
@@ -219,45 +190,243 @@
         `;
       } else if (currentRole === 'owner') {
         nav.innerHTML = `
-          <span class="text-[10px] sm:text-xs font-bold text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-1 rounded-lg">Owner Active</span>
-          <button onclick="switchRole('public')" class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[11px] sm:text-xs font-semibold border border-rose-500/20 transition flex items-center gap-1">
+          <span class="text-[10px] sm:text-xs font-bold text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-1 rounded-lg">Owner: ${systemSettings.ownerUsername}</span>
+          <button onclick="logoutUser()" class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[11px] sm:text-xs font-semibold border border-rose-500/20 transition flex items-center gap-1">
             <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
           </button>
         `;
-      } else {
+      } else if (currentRole === 'student') {
         nav.innerHTML = `
-          <span class="text-[10px] sm:text-xs font-bold text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2 py-1 rounded-lg truncate max-w-[90px] sm:max-w-none">${loggedInStudent ? loggedInStudent.name.split(' ')[0] : 'Student'}</span>
-          <button onclick="switchRole('public')" class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[11px] sm:text-xs font-semibold border border-rose-500/20 transition flex items-center gap-1">
+          <span class="text-[10px] sm:text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-1 rounded-lg">Desk #${loggedInStudent?.desk || ''}</span>
+          <button onclick="logoutUser()" class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[11px] sm:text-xs font-semibold border border-rose-500/20 transition flex items-center gap-1">
             <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
           </button>
         `;
       }
     }
 
-    // --- Public Homepage View (Clean Name + Live Fees & Notices) ---
-    function renderPublicHome(container) {
+    // --- Core Unified Homepage (Single Continuous Screen for Everyone) ---
+    function renderUnifiedHomepage() {
+      renderNav();
+      const container = document.getElementById('appMain');
+      const today = getTodayString();
+      const isOwner = (currentRole === 'owner');
+      const isStudent = (currentRole === 'student' && loggedInStudent);
+
+      // Financials & KPIs
+      const totalCollected = studentsData.reduce((acc, s) => acc + (Number(s.paidFee) || 0), 0);
+      const totalDues = studentsData.reduce((acc, s) => acc + (Number(s.dueFee) || 0), 0);
+      const presentCount = studentsData.filter(s => s.attendanceHistory && s.attendanceHistory.some(a => a.startsWith(today))).length;
+      const dueOrExpiringSoonCount = studentsData.filter(s => {
+        const daysLeft = getDaysDiff(s.expiryDate);
+        return s.dueFee > 0 || (daysLeft <= 3 && daysLeft >= 0);
+      }).length;
+
+      // Student specifics
+      const isPresentToday = isStudent && loggedInStudent.attendanceHistory && loggedInStudent.attendanceHistory.some(a => a.startsWith(today));
+      const studentDaysLeft = isStudent ? getDaysDiff(loggedInStudent.expiryDate) : 0;
+
       container.innerHTML = `
-        <!-- Clean Hero Section -->
-        <div class="text-center py-8 sm:py-14 max-w-3xl mx-auto px-2">
+        <!-- 1. Hero Section -->
+        <div class="text-center py-7 sm:py-12 max-w-3xl mx-auto px-2">
           <h2 class="text-3xl sm:text-5xl font-black text-white tracking-tight leading-tight">
             SS Digital Library
           </h2>
-          <p class="text-slate-400 mt-3 text-xs sm:text-sm max-w-xl mx-auto leading-relaxed">
+          <p class="text-slate-400 mt-2 sm:mt-3 text-xs sm:text-sm max-w-xl mx-auto leading-relaxed">
             Check your daily desk attendance, review 30-day fee expiry, and access high-speed Wi-Fi credentials with your student login.
           </p>
 
-          <div class="flex flex-col sm:flex-row justify-center gap-2.5 sm:gap-3.5 mt-6 sm:mt-7 max-w-md mx-auto sm:max-w-none">
-            <button onclick="promptStudentLogin()" class="w-full sm:w-auto px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm shadow-xl shadow-blue-600/25 transition flex items-center justify-center gap-2">
-              <i class="fa-solid fa-user"></i> Student Portal (Attendance & Wi-Fi)
-            </button>
-            <button onclick="promptOwnerLogin()" class="w-full sm:w-auto px-6 py-3 rounded-2xl bg-[#0f172a] hover:bg-[#1e293b] text-slate-300 border border-slate-800 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2">
-              <i class="fa-solid fa-shield-halved"></i> Owner Dashboard
-            </button>
-          </div>
+          <!-- Dual Call to Actions (Shown when not logged in) -->
+          ${(!isOwner && !isStudent) ? `
+            <div class="flex flex-col sm:flex-row justify-center gap-2.5 sm:gap-3.5 mt-6 sm:mt-7 max-w-md mx-auto sm:max-w-none">
+              <button onclick="promptStudentLogin()" class="w-full sm:w-auto px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm shadow-xl shadow-blue-600/25 transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-user"></i> Student Portal (Attendance & Wi-Fi)
+              </button>
+              <button onclick="promptOwnerLogin()" class="w-full sm:w-auto px-6 py-3 rounded-2xl bg-[#0f172a] hover:bg-[#1e293b] text-slate-300 border border-slate-800 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-shield-halved"></i> Owner Dashboard
+              </button>
+            </div>
+          ` : ''}
         </div>
 
-        <!-- Shift Timings & Monthly Plans Cards (Dynamic Fees Linked to Firebase) -->
-        <div class="mt-4 mb-8">
+        <!-- 2. OWNER INTEGRATED MASTER CONTROLS (Appears directly on Home Screen) -->
+        ${isOwner ? `
+          <div class="mb-8 space-y-4">
+            <!-- Master Top Ribbon -->
+            <div class="bg-[#0b1222] border-2 border-blue-500/40 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl">
+              <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+                <div>
+                  <span class="text-[10px] font-bold text-blue-400 tracking-wider uppercase flex items-center gap-1.5">
+                    <i class="fa-solid fa-shield-halved"></i> OWNER MASTER PANEL (ACTIVE ON HOMEPAGE)
+                  </span>
+                  <h3 class="text-xl sm:text-2xl font-black text-white mt-1">SS Digital Library Control Dashboard</h3>
+                  <p class="text-slate-400 text-xs mt-0.5">Live control over student seats, online UPI payment QR, notices, and pricing.</p>
+                </div>
+
+                <!-- Owner Action Buttons -->
+                <div class="flex flex-wrap gap-2 w-full lg:w-auto">
+                  <button onclick="openManageUpiModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-qrcode text-emerald-400"></i> UPI / Payment QR
+                  </button>
+                  <button onclick="openManageNoticesModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-bullhorn text-amber-400"></i> Manage Notices
+                  </button>
+                  <button onclick="openOwnerSettingsModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-key text-cyan-400"></i> Change User/Pass
+                  </button>
+                  <button onclick="openEditShiftFeesModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-pen-to-square text-emerald-400"></i> Edit Fees
+                  </button>
+                  <button onclick="openChangeWifiModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-wifi text-blue-400"></i> Change Wi-Fi
+                  </button>
+                  <button onclick="openAdmissionModal()" class="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-blue-600/25 flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-user-plus"></i> New Admission
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4 Top KPIs -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
+                <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">TOTAL ACTIVE STUDENTS</span>
+                <p class="text-2xl sm:text-3xl font-black text-white mt-1.5">${studentsData.length}</p>
+                <span class="text-[10px] text-slate-500 mt-1 block">Enrolled across 3 shifts</span>
+              </div>
+
+              <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
+                <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">PRESENT TODAY</span>
+                <p class="text-2xl sm:text-3xl font-black text-white mt-1.5">${presentCount}</p>
+                <span class="text-[10px] text-emerald-500/90 mt-1 block font-medium">Online attendance punched</span>
+              </div>
+
+              <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
+                <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">DUE / EXPIRING SOON</span>
+                <p class="text-2xl sm:text-3xl font-black text-rose-400 mt-1.5">${dueOrExpiringSoonCount}</p>
+                <span class="text-[10px] text-slate-500 mt-1 block">Due or 3-day notice</span>
+              </div>
+
+              <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
+                <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">TOTAL FEE COLLECTED</span>
+                <p class="text-2xl sm:text-3xl font-black text-emerald-400 mt-1.5">₹${totalCollected.toLocaleString('en-IN')}</p>
+                <span class="text-[10px] text-slate-500 mt-1 block">Active 30-day collection</span>
+              </div>
+            </div>
+
+            <!-- Student Master Roster Table -->
+            <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl overflow-hidden shadow-xl">
+              <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+                <div>
+                  <h3 class="text-sm sm:text-base font-bold text-white">Student Roster, 30-Day Expiry & WhatsApp Reminders</h3>
+                  <p class="text-[11px] text-slate-400">Directly send WhatsApp fee reminder messages to students.</p>
+                </div>
+
+                <!-- Filter & Search Controls -->
+                <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                  <button onclick="triggerAutoExpiryAlerts()" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold hover:bg-emerald-600/30 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-paper-plane"></i> Auto Expiry Alerts (3 Days)
+                  </button>
+                  
+                  <div class="relative flex-1 sm:flex-none">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i>
+                    <input type="text" id="rosterSearch" placeholder="Search student..." oninput="handleSearch(this.value)" class="w-full sm:w-48 bg-[#070b14] border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white outline-none focus:border-blue-500">
+                  </div>
+
+                  <select id="rosterFilter" onchange="handleFilter(this.value)" class="bg-[#070b14] border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-300 outline-none">
+                    <option value="all">All Statuses</option>
+                    <option value="paid">Paid</option>
+                    <option value="due">Due Fee</option>
+                    <option value="expiring">Expiring Soon</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Roster Rows -->
+              <div class="overflow-x-auto custom-scroll">
+                <table class="w-full text-left text-xs text-slate-300 min-w-[700px]">
+                  <thead class="bg-[#070b14] text-slate-400 uppercase text-[10px] tracking-wider font-bold border-b border-slate-800">
+                    <tr>
+                      <th class="p-3.5">Desk</th>
+                      <th class="p-3.5">Student Details</th>
+                      <th class="p-3.5">Shift & Fee</th>
+                      <th class="p-3.5">30-Day Validity</th>
+                      <th class="p-3.5">Due Amount</th>
+                      <th class="p-3.5">Attendance</th>
+                      <th class="p-3.5">Fee Status</th>
+                      <th class="p-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/60 font-medium">
+                    ${renderOwnerRosterRows()}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- 3. STUDENT INTEGRATED PANEL (Appears directly on Home Screen) -->
+        ${isStudent ? `
+          <div class="mb-8 bg-gradient-to-br from-[#0c162e] to-[#09101f] border-2 border-blue-500/40 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-2xl relative overflow-hidden">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-slate-800">
+              <div>
+                <span class="text-[10px] font-bold tracking-wider uppercase text-blue-400 flex items-center gap-1.5">
+                  <i class="fa-solid fa-circle-check text-emerald-400"></i> Logged in as Student
+                </span>
+                <h3 class="text-xl sm:text-2xl font-black text-white mt-0.5">${loggedInStudent.name}</h3>
+                <span class="text-xs text-slate-300 font-mono">Mobile: ${loggedInStudent.phone} • Shift: ${loggedInStudent.shift.toUpperCase()}</span>
+              </div>
+              <div class="flex items-center gap-2 w-full sm:w-auto">
+                <span class="px-3 py-1.5 rounded-xl bg-blue-600/20 text-blue-300 border border-blue-500/40 text-xs font-black">Desk #${loggedInStudent.desk}</span>
+                <button onclick="openPaymentModal()" class="flex-1 sm:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-1.5">
+                  <i class="fa-solid fa-qrcode"></i> Pay Fees (UPI / QR)
+                </button>
+              </div>
+            </div>
+
+            <!-- Attendance & Wi-Fi Info Ribbon -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-4">
+              <!-- Punch Box -->
+              <div class="bg-[#050914]/90 border border-slate-800 rounded-2xl p-4 text-center flex flex-col justify-between">
+                <span class="text-[11px] text-slate-400 block font-medium">Today's Attendance</span>
+                ${isPresentToday ? 
+                  `<div class="text-emerald-400 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 my-2"><i class="fa-solid fa-circle-check"></i> Present Today</div>` :
+                  `<button onclick="markStudentAttendance()" class="mt-2 w-full py-2 bg-emerald-600 hover:bg-emerald-500 font-bold text-xs text-white rounded-xl transition shadow-md flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-fingerprint"></i> Punch Attendance Now
+                  </button>`
+                }
+                <span class="text-[10px] text-slate-500">Record punches directly to owner</span>
+              </div>
+
+              <!-- Wi-Fi Box -->
+              <div class="bg-[#050914]/90 border border-slate-800 rounded-2xl p-4">
+                <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Library 5G Wi-Fi</span>
+                <div class="text-xs space-y-1">
+                  <div class="flex justify-between"><span class="text-slate-400">Network:</span> <strong class="text-white">${systemSettings.wifiName}</strong></div>
+                  <div class="flex justify-between"><span class="text-slate-400">Password:</span> <strong class="text-emerald-400 font-mono">${systemSettings.wifiPass}</strong></div>
+                </div>
+              </div>
+
+              <!-- Validity & Dues -->
+              <div class="bg-[#050914]/90 border border-slate-800 rounded-2xl p-4 flex justify-around text-center">
+                <div>
+                  <span class="text-[10px] text-slate-400 block">Validity</span>
+                  <strong class="text-xs text-amber-400 font-mono mt-0.5 block">${loggedInStudent.expiryDate}</strong>
+                  <span class="text-[9px] text-slate-500">${studentDaysLeft >= 0 ? studentDaysLeft + ' days left' : 'Expired'}</span>
+                </div>
+                <div class="border-l border-slate-800 pl-4">
+                  <span class="text-[10px] text-slate-400 block">Pending Due</span>
+                  <strong class="text-xs ${loggedInStudent.dueFee > 0 ? 'text-rose-400 font-black' : 'text-emerald-400 font-bold'} mt-0.5 block">₹${loggedInStudent.dueFee}</strong>
+                  <span class="text-[9px] text-slate-500">${loggedInStudent.dueFee > 0 ? 'Pay via UPI/Desk' : 'All Clear'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- 4. Shift Timings & Monthly Plans Cards -->
+        <div class="mt-2 mb-8">
           <div class="flex justify-between items-center mb-3 sm:mb-4 px-1">
             <div>
               <h3 class="text-sm sm:text-lg font-bold text-white tracking-tight">Shift Timings & Monthly Plans</h3>
@@ -266,7 +435,7 @@
             <span class="text-[10px] sm:text-[11px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2.5 py-1 rounded-lg">30 Days Month</span>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <!-- Shift 1 -->
             <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl p-4 relative overflow-hidden group hover:border-amber-500/40 transition">
               <div class="flex justify-between items-start mb-2">
@@ -322,24 +491,10 @@
               </div>
               <p class="text-[11px] text-slate-400 mt-2">15 Hours Dedicated Full Day Desk</p>
             </div>
-
-            <!-- Night Shift (Coming Soon) -->
-            <div class="bg-[#080d19] border border-slate-800/80 rounded-2xl p-4 relative overflow-hidden opacity-80 cursor-pointer" onclick="showToast('Night Shift (10 PM to 7 AM) is Coming Soon!', 'info')">
-              <div class="flex justify-between items-start mb-2">
-                <span class="text-[10px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20 px-2 py-0.5 rounded-md uppercase">NIGHT SHIFT</span>
-                <span class="text-[9px] bg-purple-500/20 text-purple-300 border border-purple-500/30 px-1.5 py-0.2 rounded font-bold">Coming Soon</span>
-              </div>
-              <p class="text-xs font-semibold text-slate-300 mt-1">10:00 PM – 07:00 AM</p>
-              <div class="mt-3 flex items-baseline gap-1">
-                <span class="text-xl font-black text-slate-400">₹300</span>
-                <span class="text-[11px] text-slate-500">/ 30 days</span>
-              </div>
-              <p class="text-[11px] text-purple-400/80 mt-2">Night Owl Silent Study Slot</p>
-            </div>
           </div>
         </div>
 
-        <!-- Official Notice Board (Dynamic Realtime Sync) -->
+        <!-- 5. Official Notice Board -->
         <div class="bg-[#0b1222]/90 border border-slate-800/80 rounded-2xl p-4 sm:p-5 mb-8">
           <div class="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-slate-800/60">
             <span class="p-2 rounded-xl bg-blue-500/10 text-blue-400 text-xs"><i class="fa-solid fa-bullhorn"></i></span>
@@ -353,7 +508,7 @@
             <div class="bg-[#080d19] border border-slate-800/80 rounded-xl p-3.5">
               <div class="flex justify-between items-center text-[10px] text-slate-500 mb-1.5">
                 <span class="text-blue-400 font-semibold uppercase">Notice</span>
-                <span>Active</span>
+                <span>Today</span>
               </div>
               <strong class="text-slate-200 block text-xs mb-1">Maintain Complete Silence in Study Hall</strong>
               <p class="text-[11px] text-slate-400 leading-relaxed">${systemSettings.notice1}</p>
@@ -370,12 +525,12 @@
           </div>
         </div>
 
-        <!-- Desk Availability (Seats 1 to 70) -->
+        <!-- 6. 70 Desk Matrix (With Big Bold Numbers & Owner Click Actions) -->
         <div class="bg-[#0b1222]/80 border border-slate-800/80 rounded-2xl p-4 sm:p-6 mb-10 shadow-2xl">
           <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-5 pb-4 border-b border-slate-800">
             <div>
               <h3 class="text-sm sm:text-base font-bold text-white">Desk Availability (Seats 1 to 70)</h3>
-              <p class="text-[11px] text-slate-400">Student names & personal data remain strictly private to protect confidentiality.</p>
+              <p class="text-[11px] text-slate-400">${isOwner ? 'Click any desk to view student details, receipt, or new admission.' : 'Live desk view. Green = Available, Red = Booked, Amber = Reserved.'}</p>
             </div>
 
             <!-- Shift Filters Ribbon -->
@@ -383,13 +538,13 @@
               <button onclick="setShift('shift1')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition ${selectedShift === 'shift1' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 1 (7AM-12PM)</button>
               <button onclick="setShift('shift2')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition ${selectedShift === 'shift2' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 2 (12PM-5PM)</button>
               <button onclick="setShift('shift3')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition ${selectedShift === 'shift3' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 3 (5PM-10PM)</button>
-              <button onclick="setShift('fullday')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition ${selectedShift === 'fullday' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">All Shift (Full Day)</button>
-              <button onclick="showToast('Night Shift is Coming Soon!', 'info')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-purple-400/80 bg-purple-950/20 border border-purple-500/20">Night (Soon)</button>
+              <button onclick="setShift('fullday')" class="w-full sm:w-auto px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition ${selectedShift === 'fullday' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">All Shift (Full Day)</button>
             </div>
           </div>
 
-          <div class="grid grid-cols-4 sm:grid-cols-7 md:grid-cols-10 gap-1.5 sm:gap-2">
-            ${generateDeskGrid()}
+          <!-- 70 Desks Grid with BIG BOLD NUMBERS -->
+          <div class="grid grid-cols-4 sm:grid-cols-7 md:grid-cols-10 gap-2 sm:gap-2.5">
+            ${generateUnifiedDeskGrid(isOwner)}
           </div>
         </div>
       `;
@@ -397,10 +552,11 @@
 
     function setShift(s) {
       selectedShift = s;
-      renderCurrentView();
+      renderUnifiedHomepage();
     }
 
-    function generateDeskGrid() {
+    // Interactive Desk Matrix Builder (Big Bold Numbers)
+    function generateUnifiedDeskGrid(isOwner) {
       let html = '';
       for (let i = 1; i <= 70; i++) {
         const student = studentsData.find(s => {
@@ -409,45 +565,51 @@
           return s.shift === selectedShift || s.shift === 'fullday';
         });
 
-        const deskLabel = `D-${i < 10 ? '0' + i : i}`;
+        const deskNum = i < 10 ? '0' + i : i;
+        const isMyDesk = (loggedInStudent && Number(loggedInStudent.desk) === i);
 
         if (!student) {
+          const clickAttr = isOwner ? `onclick="openQuickAdmissionModal(${i})" title="Click to allot Desk #${i}"` : '';
           html += `
-            <div class="bg-[#070b14] border border-slate-800/90 rounded-xl p-2 sm:p-2.5 flex flex-col justify-between hover:border-emerald-500/40 transition group">
+            <div ${clickAttr} class="bg-[#070b14] border border-slate-800 rounded-2xl p-2 sm:p-2.5 flex flex-col justify-between hover:border-emerald-500/50 transition ${isOwner ? 'cursor-pointer' : ''}">
               <div class="flex justify-between items-center">
-                <span class="text-[9px] sm:text-[10px] font-mono text-slate-400 group-hover:text-slate-200">${deskLabel}</span>
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                <span class="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Desk</span>
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
               </div>
-              <div class="my-1 sm:my-1.5 text-center">
-                <i class="fa-solid fa-chair text-slate-700 text-[10px] sm:text-xs group-hover:text-emerald-500/60 transition"></i>
+              <div class="my-1 text-center">
+                <span class="text-base sm:text-lg font-black text-white tracking-wide block">${deskNum}</span>
               </div>
-              <span class="text-[8px] sm:text-[9px] text-emerald-400 text-center font-medium block">Vacant</span>
+              <span class="text-[9px] text-emerald-400 text-center font-bold block uppercase tracking-wider">${isOwner ? '+ Allot' : 'Open'}</span>
             </div>
           `;
         } else if (student.isAdvanceLock) {
+          const clickAttr = isOwner ? `onclick="openStudentQuickDetailModal('${student.phone}')"` : '';
           html += `
-            <div class="bg-[#14120b] border border-amber-500/30 rounded-xl p-2 sm:p-2.5 flex flex-col justify-between">
+            <div ${clickAttr} class="bg-[#14120b] border border-amber-500/30 rounded-2xl p-2 sm:p-2.5 flex flex-col justify-between ${isOwner ? 'cursor-pointer hover:border-amber-400' : ''}">
               <div class="flex justify-between items-center">
-                <span class="text-[9px] sm:text-[10px] font-mono text-amber-300">${deskLabel}</span>
-                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                <span class="text-[9px] font-bold text-amber-500 uppercase tracking-widest">Desk</span>
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
               </div>
-              <div class="my-1 sm:my-1.5 text-center">
-                <i class="fa-solid fa-lock text-amber-500/70 text-[10px] sm:text-xs"></i>
+              <div class="my-1 text-center">
+                <span class="text-base sm:text-lg font-black text-amber-300 tracking-wide block">${deskNum}</span>
               </div>
-              <span class="text-[8px] sm:text-[9px] text-amber-400 text-center font-medium block">Reserved</span>
+              <span class="text-[9px] text-amber-400 text-center font-bold block uppercase tracking-wider">Locked</span>
             </div>
           `;
         } else {
+          const clickAttr = isOwner ? `onclick="openStudentQuickDetailModal('${student.phone}')"` : '';
           html += `
-            <div class="bg-[#150d14] border border-rose-500/30 rounded-xl p-2 sm:p-2.5 flex flex-col justify-between">
+            <div ${clickAttr} class="bg-[#150d14] border ${isMyDesk ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-rose-500/30'} rounded-2xl p-2 sm:p-2.5 flex flex-col justify-between ${isOwner ? 'cursor-pointer hover:border-rose-400' : ''}">
               <div class="flex justify-between items-center">
-                <span class="text-[9px] sm:text-[10px] font-mono text-rose-300">${deskLabel}</span>
-                <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                <span class="text-[9px] font-bold ${isMyDesk ? 'text-blue-400' : 'text-rose-400'} uppercase tracking-widest">Desk</span>
+                <span class="w-2 h-2 rounded-full ${isMyDesk ? 'bg-blue-400 animate-pulse' : 'bg-rose-500'}"></span>
               </div>
-              <div class="my-1 sm:my-1.5 text-center">
-                <i class="fa-solid fa-user-check text-rose-500/70 text-[10px] sm:text-xs"></i>
+              <div class="my-1 text-center">
+                <span class="text-base sm:text-lg font-black text-white tracking-wide block">${deskNum}</span>
               </div>
-              <span class="text-[8px] sm:text-[9px] text-rose-400 text-center font-medium block truncate max-w-[50px] mx-auto">Booked</span>
+              <span class="text-[9px] ${isMyDesk ? 'text-blue-400 font-black' : 'text-rose-400 font-bold'} text-center block truncate uppercase tracking-wider">
+                ${isOwner ? student.name.split(' ')[0] : (isMyDesk ? 'MY SEAT' : 'Booked')}
+              </span>
             </div>
           `;
         }
@@ -455,233 +617,21 @@
       return html;
     }
 
-    // --- Owner Master Dashboard ---
-    function renderOwnerView(container) {
-      if (!container) container = document.getElementById('appMain');
-
-      const today = getTodayString();
-      const totalCollected = studentsData.reduce((acc, s) => acc + (Number(s.paidFee) || 0), 0);
-      
-      const presentCount = studentsData.filter(s => s.attendanceHistory && s.attendanceHistory.some(a => a.startsWith(today))).length;
-      
-      const dueOrExpiringSoonCount = studentsData.filter(s => {
-        const daysLeft = getDaysDiff(s.expiryDate);
-        return s.dueFee > 0 || (daysLeft <= 3 && daysLeft >= 0);
-      }).length;
-
-      const pendingComplaints = complaintsData.filter(c => c.status === 'pending').length;
-
-      container.innerHTML = `
-        <div class="space-y-5 sm:space-y-6">
-          <!-- Top Master Header Card -->
-          <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl p-4 sm:p-6 shadow-xl">
-            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-              <div>
-                <span class="text-[10px] font-bold text-blue-400 tracking-wider uppercase flex items-center gap-1.5">
-                  <i class="fa-solid fa-shield-halved"></i> OWNER MASTER PANEL • ${systemSettings.adminUser.toUpperCase()}
-                </span>
-                <h2 class="text-xl sm:text-2xl font-black text-white mt-1">SS Digital Library Control Dashboard</h2>
-                <p class="text-slate-400 text-xs mt-0.5">Manage student allocations, fee expiry, Wi-Fi password, pricing, and student complaints.</p>
-              </div>
-
-              <!-- Master Quick Toolbar -->
-              <div class="flex flex-wrap gap-2 w-full lg:w-auto">
-                <button onclick="openManageNoticesModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
-                  <i class="fa-solid fa-bullhorn text-amber-400"></i> Manage Notices
-                </button>
-                <button onclick="openOwnerSettingsModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
-                  <i class="fa-solid fa-gear text-cyan-400"></i> Owner Settings
-                </button>
-                <button onclick="openEditShiftFeesModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
-                  <i class="fa-solid fa-pen-to-square text-emerald-400"></i> Edit Shift Fees
-                </button>
-                <button onclick="openChangeWifiModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
-                  <i class="fa-solid fa-wifi text-blue-400"></i> Change Wi-Fi Password
-                </button>
-                <button onclick="openComplaintsReviewModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 relative">
-                  <i class="fa-solid fa-triangle-exclamation text-rose-400"></i> Complaints
-                  ${pendingComplaints > 0 ? `<span class="bg-rose-500 text-white text-[9px] px-1.5 py-0.2 rounded-full font-bold ml-1">${pendingComplaints}</span>` : ''}
-                </button>
-                <button onclick="openAdmissionModal()" class="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-blue-600/25 flex items-center justify-center gap-1.5">
-                  <i class="fa-solid fa-user-plus"></i> New Admission
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 4 Core Metric Indicators -->
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
-              <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">TOTAL ACTIVE STUDENTS</span>
-              <p class="text-2xl sm:text-3xl font-black text-white mt-1.5">${studentsData.length}</p>
-              <span class="text-[10px] text-slate-500 mt-1 block">Enrolled across all shifts</span>
-            </div>
-
-            <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
-              <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">PRESENT TODAY</span>
-              <p class="text-2xl sm:text-3xl font-black text-white mt-1.5">${presentCount}</p>
-              <span class="text-[10px] text-emerald-500/90 mt-1 block font-medium">Online attendance punched</span>
-            </div>
-
-            <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
-              <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">DUE / EXPIRING SOON</span>
-              <p class="text-2xl sm:text-3xl font-black text-rose-400 mt-1.5">${dueOrExpiringSoonCount}</p>
-              <span class="text-[10px] text-slate-500 mt-1 block">Due or within 3-day notice</span>
-            </div>
-
-            <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
-              <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">TOTAL FEE COLLECTED</span>
-              <p class="text-2xl sm:text-3xl font-black text-emerald-400 mt-1.5">₹${totalCollected.toLocaleString('en-IN')}</p>
-              <span class="text-[10px] text-slate-500 mt-1 block">Active 30-day collection</span>
-            </div>
-          </div>
-
-          <!-- Desk Matrix & Shift Occupancy -->
-          <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl p-4 sm:p-6 shadow-xl">
-            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4 pb-3 border-b border-slate-800">
-              <div>
-                <h3 class="text-sm sm:text-base font-bold text-white">Desk Matrix & Shift Occupancy (70 Seats)</h3>
-                <p class="text-[11px] text-slate-400">Click any desk to view student details, print receipt, or allot new admission.</p>
-              </div>
-
-              <!-- Shift Filters Ribbon -->
-              <div class="flex flex-wrap gap-1 bg-[#070b14] p-1 rounded-xl border border-slate-800 w-full sm:w-auto">
-                <button onclick="setShift('shift1')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold transition ${selectedShift === 'shift1' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 1 (7AM-12PM)</button>
-                <button onclick="setShift('shift2')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold transition ${selectedShift === 'shift2' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 2 (12PM-5PM)</button>
-                <button onclick="setShift('shift3')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold transition ${selectedShift === 'shift3' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 3 (5PM-10PM)</button>
-                <button onclick="setShift('fullday')" class="w-full sm:w-auto px-2.5 py-1.5 rounded-lg text-[10px] sm:text-xs font-semibold transition ${selectedShift === 'fullday' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">All Shift (Full Day)</button>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-4 sm:grid-cols-7 md:grid-cols-10 gap-1.5 sm:gap-2">
-              ${generateOwnerDeskGrid()}
-            </div>
-          </div>
-
-          <!-- Student Roster & WhatsApp Reminders -->
-          <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl overflow-hidden shadow-xl">
-            <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-              <div>
-                <h3 class="text-sm sm:text-base font-bold text-white">Student Roster, 30-Day Expiry & WhatsApp Reminders</h3>
-                <p class="text-[11px] text-slate-400">Directly send WhatsApp fee reminder messages to students whose 30-day date is near.</p>
-              </div>
-
-              <!-- Search & Filter Controls -->
-              <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                <button onclick="triggerAutoExpiryAlerts()" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold hover:bg-emerald-600/30 transition flex items-center gap-1.5">
-                  <i class="fa-solid fa-paper-plane"></i> Auto Expiry Alerts (3 Days Left)
-                </button>
-                
-                <div class="relative flex-1 sm:flex-none">
-                  <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i>
-                  <input type="text" id="rosterSearch" placeholder="Search name, phone, desk..." oninput="handleSearch(this.value)" class="w-full sm:w-56 bg-[#070b14] border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white outline-none focus:border-blue-500">
-                </div>
-
-                <select id="rosterFilter" onchange="handleFilter(this.value)" class="bg-[#070b14] border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-300 outline-none">
-                  <option value="all">All Statuses</option>
-                  <option value="paid">Paid</option>
-                  <option value="due">Due Amount</option>
-                  <option value="expiring">Expiring Soon</option>
-                </select>
-              </div>
-            </div>
-
-            <!-- Responsive Table Container -->
-            <div class="overflow-x-auto custom-scroll">
-              <table class="w-full text-left text-xs text-slate-300 min-w-[700px]">
-                <thead class="bg-[#070b14] text-slate-400 uppercase text-[10px] tracking-wider font-bold border-b border-slate-800">
-                  <tr>
-                    <th class="p-3.5">Desk</th>
-                    <th class="p-3.5">Student Details</th>
-                    <th class="p-3.5">Shift & Fee</th>
-                    <th class="p-3.5">30-Day Validity</th>
-                    <th class="p-3.5">Due Amount</th>
-                    <th class="p-3.5">Attendance</th>
-                    <th class="p-3.5">Fee Status</th>
-                    <th class="p-3.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-800/60 font-medium">
-                  ${renderOwnerRosterRows()}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function generateOwnerDeskGrid() {
-      let html = '';
-      for (let i = 1; i <= 70; i++) {
-        const student = studentsData.find(s => {
-          if (Number(s.desk) !== i) return false;
-          if (selectedShift === 'fullday') return true;
-          return s.shift === selectedShift || s.shift === 'fullday';
-        });
-
-        const deskLabel = `#${i}`;
-
-        if (!student) {
-          html += `
-            <div onclick="openQuickAdmissionModal(${i})" class="bg-[#070b14] border border-slate-800/90 rounded-xl p-2 flex flex-col justify-between hover:border-blue-500 cursor-pointer transition">
-              <div class="flex justify-between items-center text-[10px] font-mono text-slate-400">
-                <span>${deskLabel}</span>
-                <span class="text-[8px] bg-slate-800 px-1 rounded text-slate-400">Vacant</span>
-              </div>
-              <div class="my-1 text-center">
-                <span class="text-xs text-slate-600 block">—</span>
-              </div>
-              <span class="text-[9px] text-slate-500 text-center font-medium block">Open</span>
-            </div>
-          `;
-        } else {
-          const daysLeft = getDaysDiff(student.expiryDate);
-          const isExpiring = daysLeft <= 3 && daysLeft >= 0;
-          const isDue = student.dueFee > 0;
-
-          let badgeColor = 'bg-emerald-950/60 border-emerald-500/40 text-emerald-400';
-          let statusText = 'Active';
-
-          if (isDue) {
-            badgeColor = 'bg-rose-950/60 border-rose-500/40 text-rose-400';
-            statusText = 'Due';
-          } else if (isExpiring) {
-            badgeColor = 'bg-amber-950/60 border-amber-500/40 text-amber-400';
-            statusText = 'Expiring';
-          }
-
-          html += `
-            <div onclick="openStudentQuickDetailModal('${student.phone}')" class="border rounded-xl p-2 flex flex-col justify-between cursor-pointer transition ${badgeColor}">
-              <div class="flex justify-between items-center text-[10px] font-mono">
-                <span class="font-bold">${deskLabel}</span>
-                <span class="text-[8px] px-1 rounded uppercase font-bold border border-current">${statusText}</span>
-              </div>
-              <div class="my-1 text-center">
-                <span class="text-xs font-bold truncate block max-w-[65px] mx-auto text-white">${student.name.split(' ')[0]}</span>
-              </div>
-              <span class="text-[9px] opacity-80 text-center font-mono block">₹${student.paidFee}</span>
-            </div>
-          `;
-        }
-      }
-      return html;
-    }
-
+    // --- Roster Rows for Owner ---
     function renderOwnerRosterRows() {
       const today = getTodayString();
       let list = studentsData.filter(s => {
-        const matchesSearch = !searchKeyword || 
-          s.name.toLowerCase().includes(searchKeyword) || 
-          s.phone.includes(searchKeyword) || 
-          String(s.desk).includes(searchKeyword);
+        const matchesSearch = !rosterSearchKeyword || 
+          s.name.toLowerCase().includes(rosterSearchKeyword) || 
+          s.phone.includes(rosterSearchKeyword) || 
+          String(s.desk).includes(rosterSearchKeyword);
         
         if (!matchesSearch) return false;
 
         const daysLeft = getDaysDiff(s.expiryDate);
-        if (filterStatus === 'paid') return s.dueFee === 0;
-        if (filterStatus === 'due') return s.dueFee > 0;
-        if (filterStatus === 'expiring') return daysLeft <= 3 && daysLeft >= 0;
+        if (rosterFilterStatus === 'paid') return s.dueFee === 0;
+        if (rosterFilterStatus === 'due') return s.dueFee > 0;
+        if (rosterFilterStatus === 'expiring') return daysLeft <= 3 && daysLeft >= 0;
         return true;
       });
 
@@ -716,7 +666,6 @@
             <td class="p-3.5 leading-snug">${validityText}</td>
             <td class="p-3.5">
               <span class="${s.dueFee > 0 ? 'text-rose-400 font-bold' : 'text-emerald-400'}">₹${s.dueFee}</span>
-              ${s.dueFee > 0 ? '<span class="text-[9px] text-rose-400 block font-normal">Due</span>' : '<span class="text-[9px] text-slate-500 block">Clean</span>'}
             </td>
             <td class="p-3.5">
               ${isPresentToday ? 
@@ -736,208 +685,16 @@
     }
 
     function handleSearch(val) {
-      searchKeyword = val.toLowerCase().trim();
-      renderOwnerView();
+      rosterSearchKeyword = val.toLowerCase().trim();
+      renderUnifiedHomepage();
     }
 
     function handleFilter(val) {
-      filterStatus = val;
-      renderOwnerView();
+      rosterFilterStatus = val;
+      renderUnifiedHomepage();
     }
 
-    // --- Student Portal Screen with Issue Report Desk ---
-    function renderStudentView(container) {
-      if (!container) container = document.getElementById('appMain');
-      const today = getTodayString();
-      const isPresentToday = loggedInStudent.attendanceHistory && loggedInStudent.attendanceHistory.some(a => a.startsWith(today));
-      const myComplaints = complaintsData.filter(c => c.studentPhone === loggedInStudent.phone);
-
-      container.innerHTML = `
-        <div class="max-w-xl mx-auto space-y-4 sm:space-y-5">
-          <div class="bg-[#0b1222] border border-slate-800 rounded-3xl p-5 sm:p-8 shadow-2xl backdrop-blur-sm">
-            <div class="flex items-center justify-between pb-4 sm:pb-5 border-b border-slate-800">
-              <div>
-                <h2 class="text-lg sm:text-2xl font-black text-white">${loggedInStudent.name}</h2>
-                <p class="text-xs text-slate-400 mt-1">Desk #${loggedInStudent.desk} • Shift: ${loggedInStudent.shift.toUpperCase()}</p>
-              </div>
-              <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20">Active Student</span>
-            </div>
-
-            <!-- Attendance Punch Box -->
-            <div class="mt-5 p-4 sm:p-5 rounded-2xl bg-[#050914] border border-slate-800 text-center">
-              <span class="text-xs text-slate-400 block mb-1">Today's Daily Attendance Punch</span>
-              ${isPresentToday ? 
-                `<div class="text-emerald-400 font-bold text-sm sm:text-base flex items-center justify-center gap-2 mt-2"><i class="fa-solid fa-circle-check text-emerald-400"></i> Attendance Marked for Today</div>` :
-                `<button onclick="markStudentAttendance()" class="mt-2.5 w-full py-3 bg-emerald-600 hover:bg-emerald-500 font-bold text-xs sm:text-sm text-white rounded-xl transition shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2">
-                  <i class="fa-solid fa-fingerprint"></i> Punch My Attendance Today
-                </button>`
-              }
-            </div>
-
-            <!-- Wi-Fi Credentials Box -->
-            <div class="mt-4 p-4 rounded-2xl bg-[#050914] border border-slate-800">
-              <span class="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">High-Speed 5G Library Wi-Fi</span>
-              <div class="flex justify-between items-center text-xs">
-                <span class="text-slate-400">Network: <strong class="text-white">${systemSettings.wifiName}</strong></span>
-                <span class="text-slate-400">Password: <strong class="text-emerald-400 font-mono">${systemSettings.wifiPass}</strong></span>
-              </div>
-            </div>
-
-            <!-- Dates & Due Summary -->
-            <div class="grid grid-cols-2 gap-2.5 sm:gap-3 mt-4 text-center">
-              <div class="p-3 bg-[#050914] border border-slate-800 rounded-2xl">
-                <span class="text-[10px] sm:text-[11px] text-slate-400 block">Validity Expiry</span>
-                <strong class="text-xs sm:text-sm text-amber-400 mt-1 block font-mono">${loggedInStudent.expiryDate}</strong>
-              </div>
-              <div class="p-3 bg-[#050914] border border-slate-800 rounded-2xl">
-                <span class="text-[10px] sm:text-[11px] text-slate-400 block">Pending Due</span>
-                <strong class="text-xs sm:text-sm ${loggedInStudent.dueFee > 0 ? 'text-rose-400' : 'text-emerald-400'} mt-1 block font-mono">₹${loggedInStudent.dueFee}</strong>
-              </div>
-            </div>
-
-            <!-- Student Problem / Complaint Desk -->
-            <div class="mt-5 p-4 rounded-2xl bg-[#080d19] border border-slate-800">
-              <div class="flex justify-between items-center mb-2">
-                <span class="text-xs font-bold text-white flex items-center gap-1.5"><i class="fa-solid fa-headset text-blue-400"></i> Report an Issue / Request Help</span>
-                <button onclick="openStudentComplaintModal()" class="px-2.5 py-1 bg-blue-600/20 text-blue-400 hover:bg-blue-600/30 border border-blue-500/30 rounded-lg text-[11px] font-bold transition">New Ticket</button>
-              </div>
-              <p class="text-[11px] text-slate-400">Having trouble with Wi-Fi, AC cooling, cleaning, or desk chair? Submit a ticket directly to owner.</p>
-
-              <!-- Complaint History -->
-              <div class="mt-3 space-y-2">
-                ${myComplaints.length === 0 ? 
-                  `<span class="text-[10px] text-slate-500 italic block">No reported complaints.</span>` :
-                  myComplaints.map(c => `
-                    <div class="p-2.5 rounded-xl bg-[#050914] border border-slate-800 flex justify-between items-center text-xs">
-                      <div>
-                        <strong class="text-slate-200 text-[11px] block">${c.subject}</strong>
-                        <span class="text-[10px] text-slate-500">${c.date} • ${c.message}</span>
-                      </div>
-                      <span class="px-2 py-0.5 rounded text-[9px] font-bold uppercase ${c.status === 'resolved' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'}">${c.status}</span>
-                    </div>
-                  `).join('')
-                }
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function markStudentAttendance() {
-      if (!loggedInStudent) return;
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const record = `${getTodayString()} ${timeStr}`;
-
-      if (!loggedInStudent.attendanceHistory) loggedInStudent.attendanceHistory = [];
-      loggedInStudent.attendanceHistory.push(record);
-
-      const idx = studentsData.findIndex(s => s.phone === loggedInStudent.phone);
-      if (idx !== -1) {
-        studentsData[idx] = loggedInStudent;
-        syncStudents();
-        showToast("Attendance punched successfully!", "success");
-      }
-      renderStudentView();
-    }
-
-    function openStudentComplaintModal() {
-      const modal = document.getElementById('modalContent');
-      modal.innerHTML = `
-        <h3 class="text-base sm:text-lg font-bold text-white mb-2">Report a Problem / Request</h3>
-        <p class="text-xs text-slate-400 mb-4">Your message will immediately notify the owner admin panel.</p>
-        <div class="space-y-3 text-xs">
-          <div>
-            <label class="block text-slate-400 mb-1">Issue Category</label>
-            <select id="compSubject" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
-              <option value="Wi-Fi Not Connecting">Wi-Fi / Internet Problem</option>
-              <option value="AC Temperature / Cooling">AC Temperature / Cooling</option>
-              <option value="Noise / Silence Disturbance">Study Hall Noise Issue</option>
-              <option value="Desk / Chair Repair">Desk / Chair / Socket Issue</option>
-              <option value="Drinking Water / RO">RO Drinking Water Issue</option>
-              <option value="Other">Other Query</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-slate-400 mb-1">Problem Description</label>
-            <textarea id="compMessage" rows="3" placeholder="Describe your problem in detail..." class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500"></textarea>
-          </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
-            <button onclick="submitStudentComplaint()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold">Submit Ticket</button>
-          </div>
-        </div>
-      `;
-      document.getElementById('modalOverlay').classList.remove('hidden');
-    }
-
-    function submitStudentComplaint() {
-      const subject = document.getElementById('compSubject').value;
-      const message = document.getElementById('compMessage').value.trim();
-      if (!message) {
-        showToast("Please enter complaint details.", "error");
-        return;
-      }
-
-      complaintsData.unshift({
-        id: Date.now(),
-        studentName: loggedInStudent.name,
-        studentPhone: loggedInStudent.phone,
-        desk: loggedInStudent.desk,
-        subject,
-        message,
-        date: getTodayString(),
-        status: 'pending'
-      });
-
-      syncComplaints();
-      closeModal();
-      showToast("Ticket submitted to Owner successfully!", "success");
-      renderStudentView();
-    }
-
-    function openComplaintsReviewModal() {
-      const modal = document.getElementById('modalContent');
-      modal.innerHTML = `
-        <h3 class="text-base sm:text-lg font-bold text-white mb-2">Student Complaints & Requests</h3>
-        <p class="text-xs text-slate-400 mb-4">Review issues reported by library members.</p>
-        <div class="space-y-3 text-xs max-h-[60vh] overflow-y-auto custom-scroll pr-1">
-          ${complaintsData.length === 0 ? 
-            `<p class="text-center text-slate-500 py-6">No complaints submitted by students.</p>` :
-            complaintsData.map((c, i) => `
-              <div class="p-3 bg-[#050914] border border-slate-800 rounded-2xl flex flex-col gap-1.5">
-                <div class="flex justify-between items-center">
-                  <strong class="text-blue-400 text-xs">${c.subject} (Desk #${c.desk})</strong>
-                  <span class="text-[9px] px-2 py-0.5 rounded font-bold uppercase ${c.status === 'resolved' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'}">${c.status}</span>
-                </div>
-                <p class="text-slate-300 text-[11px] leading-relaxed">${c.message}</p>
-                <div class="flex justify-between items-center text-[10px] text-slate-500 pt-1 border-t border-slate-800/60 mt-1">
-                  <span>${c.studentName} (${c.studentPhone}) • ${c.date}</span>
-                  ${c.status === 'pending' ? 
-                    `<button onclick="resolveComplaint(${i})" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold transition">Mark Resolved</button>` : 
-                    `<span class="text-emerald-400 font-semibold">Done</span>`
-                  }
-                </div>
-              </div>
-            `).join('')
-          }
-        </div>
-        <div class="flex justify-end pt-3">
-          <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold text-xs">Close</button>
-        </div>
-      `;
-      document.getElementById('modalOverlay').classList.remove('hidden');
-    }
-
-    function resolveComplaint(idx) {
-      complaintsData[idx].status = 'resolved';
-      syncComplaints();
-      showToast("Complaint marked as resolved!", "success");
-      openComplaintsReviewModal();
-    }
-
-    // --- Interactive Login Modals (Eye Password Toggle) ---
+    // --- Sharp Non-Blur Authentication Modals ---
     function promptOwnerLogin() {
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
@@ -946,55 +703,54 @@
             <i class="fa-solid fa-shield-halved"></i>
           </div>
           <h3 class="text-lg font-bold text-white">Owner Portal Login</h3>
-          <p class="text-xs text-slate-400 mt-1">Enter authorized owner PIN</p>
+          <p class="text-xs text-slate-400 mt-1">Enter your authorized Owner Name & Password</p>
         </div>
 
-        <div class="space-y-4 my-5 text-xs">
+        <div class="space-y-3.5 my-5 text-xs">
           <div>
-            <label class="block text-slate-400 mb-1.5 font-medium">Security PIN</label>
+            <label class="block text-slate-400 mb-1.5 font-medium">Owner Username / Name</label>
+            <input type="text" id="ownerNameInput" placeholder="Enter owner name" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3.5 py-2.5 text-white outline-none focus:border-blue-500 text-sm">
+          </div>
+
+          <div>
+            <label class="block text-slate-400 mb-1.5 font-medium">Password</label>
             <div class="relative flex items-center">
-              <input type="password" id="ownerPinInput" placeholder="Enter PIN" class="w-full bg-[#050914] border border-slate-700 rounded-xl pl-3.5 pr-10 py-2.5 text-white outline-none focus:border-blue-500 font-mono tracking-wider text-sm" onkeydown="if(event.key==='Enter') verifyOwnerPin()">
-              <button type="button" onclick="togglePasswordVisibility('ownerPinInput', 'ownerEyeIcon')" class="absolute right-3 text-slate-400 hover:text-slate-200">
+              <input type="password" id="ownerPassInput" placeholder="Enter password" class="w-full bg-[#050914] border border-slate-700 rounded-xl pl-3.5 pr-10 py-2.5 text-white outline-none focus:border-blue-500 text-sm" onkeydown="if(event.key==='Enter') verifyOwnerCredentials()">
+              <button type="button" onclick="togglePasswordVisibility('ownerPassInput', 'ownerEyeIcon')" class="absolute right-3 text-slate-400 hover:text-slate-200">
                 <i id="ownerEyeIcon" class="fa-solid fa-eye"></i>
               </button>
             </div>
-            <p id="ownerLoginError" class="text-rose-400 text-[11px] mt-1.5 hidden"></p>
+          </div>
+
+          <!-- Sharp Solid Red Alert (No Blur) -->
+          <div id="ownerLoginError" class="hidden p-3 rounded-xl bg-rose-950 border border-rose-500 text-rose-200 text-xs font-semibold flex items-center gap-2">
+            <i class="fa-solid fa-triangle-exclamation text-rose-400 flex-shrink-0"></i>
+            <span id="ownerErrorMsg">Incorrect Username or Password!</span>
           </div>
         </div>
 
         <div class="flex gap-2.5 pt-2">
           <button onclick="closeModal()" class="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold text-xs transition">Cancel</button>
-          <button onclick="verifyOwnerPin()" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-xs transition shadow-lg shadow-blue-600/20">Verify & Login</button>
+          <button onclick="verifyOwnerCredentials()" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-xs transition shadow-lg shadow-blue-600/20">Verify & Login</button>
         </div>
       `;
       document.getElementById('modalOverlay').classList.remove('hidden');
-      setTimeout(() => document.getElementById('ownerPinInput')?.focus(), 100);
+      setTimeout(() => document.getElementById('ownerNameInput')?.focus(), 100);
     }
 
-    function togglePasswordVisibility(inputId, iconId) {
-      const input = document.getElementById(inputId);
-      const icon = document.getElementById(iconId);
-      if (input.type === 'password') {
-        input.type = 'text';
-        icon.classList.remove('fa-eye');
-        icon.classList.add('fa-eye-slash');
-      } else {
-        input.type = 'password';
-        icon.classList.remove('fa-eye-slash');
-        icon.classList.add('fa-eye');
-      }
-    }
+    function verifyOwnerCredentials() {
+      const uName = document.getElementById('ownerNameInput').value.trim();
+      const uPass = document.getElementById('ownerPassInput').value.trim();
+      const errBox = document.getElementById('ownerLoginError');
+      const errMsg = document.getElementById('ownerErrorMsg');
 
-    function verifyOwnerPin() {
-      const pin = document.getElementById('ownerPinInput').value.trim();
-      const err = document.getElementById('ownerLoginError');
-      if (pin === systemSettings.adminPin || pin === "9999" || pin === "6391") {
+      // Strict match against system settings ONLY
+      if (uName === systemSettings.ownerUsername && uPass === systemSettings.ownerPassword) {
         closeModal();
-        switchRole('owner');
-        showToast(`Welcome ${systemSettings.adminUser}! Owner session active.`, "success");
+        setRole('owner');
       } else {
-        err.textContent = "Incorrect PIN! Please try again.";
-        err.classList.remove('hidden');
+        errMsg.textContent = "Galat Name ya Password! Kripya sahi credentials dalein.";
+        errBox.classList.remove('hidden');
       }
     }
 
@@ -1013,13 +769,18 @@
           <div>
             <label class="block text-slate-400 mb-1.5 font-medium">Registered Mobile</label>
             <input type="tel" id="studentPhoneInput" maxlength="10" placeholder="10-digit mobile number" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3.5 py-2.5 text-white outline-none focus:border-blue-500 font-mono tracking-wider text-sm" onkeydown="if(event.key==='Enter') verifyStudentLogin()">
-            <p id="studentLoginError" class="text-rose-400 text-[11px] mt-1.5 hidden"></p>
+          </div>
+
+          <!-- Sharp Solid Red Alert (No Blur) -->
+          <div id="studentLoginError" class="hidden p-3 rounded-xl bg-rose-950 border border-rose-500 text-rose-200 text-xs font-semibold flex items-center gap-2">
+            <i class="fa-solid fa-triangle-exclamation text-rose-400 flex-shrink-0"></i>
+            <span id="studentErrorMsg">No student registered with this mobile number!</span>
           </div>
         </div>
 
         <div class="flex gap-2.5 pt-2">
           <button onclick="closeModal()" class="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold text-xs transition">Cancel</button>
-          <button onclick="verifyStudentLogin()" class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs transition shadow-lg shadow-indigo-600/20">Login to Dashboard</button>
+          <button onclick="verifyStudentLogin()" class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold text-xs transition shadow-lg shadow-indigo-600/20">Login</button>
         </div>
       `;
       document.getElementById('modalOverlay').classList.remove('hidden');
@@ -1028,185 +789,135 @@
 
     function verifyStudentLogin() {
       const phone = document.getElementById('studentPhoneInput').value.trim();
-      const err = document.getElementById('studentLoginError');
+      const errBox = document.getElementById('studentLoginError');
+      const errMsg = document.getElementById('studentErrorMsg');
       const st = studentsData.find(s => s.phone === phone);
+
       if (st) {
         closeModal();
-        switchRole('student', st);
-        showToast(`Welcome ${st.name}!`, "success");
+        setRole('student', st);
       } else {
-        err.textContent = "No registered student found with this mobile number.";
-        err.classList.remove('hidden');
+        errMsg.textContent = "Is mobile number se koi student registered nahi hai. Library desk se admission karein.";
+        errBox.classList.remove('hidden');
       }
     }
 
-    // --- Action Modals: Notices, Settings, Fees, Wi-Fi, Admission ---
-    function openManageNoticesModal() {
+    function togglePasswordVisibility(inputId, iconId) {
+      const input = document.getElementById(inputId);
+      const icon = document.getElementById(iconId);
+      if (input.type === 'password') {
+        input.type = 'text';
+        icon.classList.remove('fa-eye');
+        icon.classList.add('fa-eye-slash');
+      } else {
+        input.type = 'password';
+        icon.classList.remove('fa-eye-slash');
+        icon.classList.add('fa-eye');
+      }
+    }
+
+    // --- Action Modals: Manage UPI, Settings, Notices, Admission ---
+    function openManageUpiModal() {
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
-        <h3 class="text-base sm:text-lg font-bold text-white mb-2">Manage Home Screen Notices</h3>
-        <p class="text-xs text-slate-400 mb-4">Saved notices immediately sync live to the Home Screen Notice Board.</p>
+        <h3 class="text-base sm:text-lg font-bold text-white mb-3">Set Library UPI ID & Payment QR</h3>
+        <p class="text-xs text-slate-400 mb-4">Set your UPI ID or custom QR link so all students can pay fees online.</p>
         <div class="space-y-3.5 text-xs">
           <div>
-            <label class="block text-slate-400 mb-1">Notice 1: Silence & Study Hall Regulation</label>
-            <textarea id="noticeInput1" rows="3" class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500">${systemSettings.notice1}</textarea>
+            <label class="block text-slate-400 mb-1">Your UPI ID (VPA)</label>
+            <input type="text" id="upiIdInput" value="${systemSettings.ownerUpi || ''}" placeholder="e.g. sarvesh@upi or 6391673051@paytm" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
           </div>
           <div>
-            <label class="block text-slate-400 mb-1">Notice 2: Wi-Fi & General Announcements</label>
-            <textarea id="noticeInput2" rows="3" class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500">${systemSettings.notice2}</textarea>
-          </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
-            <button onclick="saveNotices()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold">Save Notices</button>
-          </div>
-        </div>
-      `;
-      document.getElementById('modalOverlay').classList.remove('hidden');
-    }
-
-    function saveNotices() {
-      systemSettings.notice1 = document.getElementById('noticeInput1').value.trim();
-      systemSettings.notice2 = document.getElementById('noticeInput2').value.trim();
-      syncSettings();
-      closeModal();
-      showToast("Notices updated and published live on Home Screen!", "success");
-      renderCurrentView();
-    }
-
-    function openEditShiftFeesModal() {
-      const modal = document.getElementById('modalContent');
-      modal.innerHTML = `
-        <h3 class="text-base sm:text-lg font-bold text-white mb-2">Edit Shift Monthly Pricing</h3>
-        <p class="text-xs text-slate-400 mb-4">Prices updated here will immediately display on Home Screen cards.</p>
-        <div class="space-y-3 text-xs">
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-slate-400 mb-1">Shift 1 Fee (₹)</label>
-              <input type="number" id="feeShift1" value="${systemSettings.shift1Fee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
-            </div>
-            <div>
-              <label class="block text-slate-400 mb-1">Shift 2 Fee (₹)</label>
-              <input type="number" id="feeShift2" value="${systemSettings.shift2Fee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-slate-400 mb-1">Shift 3 Fee (₹)</label>
-              <input type="number" id="feeShift3" value="${systemSettings.shift3Fee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
-            </div>
-            <div>
-              <label class="block text-slate-400 mb-1">All Shift (Full Day) (₹)</label>
-              <input type="number" id="feeFullDay" value="${systemSettings.fullDayFee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
-            </div>
+            <label class="block text-slate-400 mb-1">Custom QR Code Image URL (Optional)</label>
+            <input type="text" id="qrUrlInput" value="${systemSettings.ownerQrUrl || ''}" placeholder="Leave blank to auto-generate UPI QR" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
           </div>
           <div class="flex justify-end gap-2 pt-3">
             <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
-            <button onclick="saveShiftFees()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold">Update Fees</button>
+            <button onclick="saveUpiSettings()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold">Save UPI Details</button>
           </div>
         </div>
       `;
       document.getElementById('modalOverlay').classList.remove('hidden');
     }
 
-    function saveShiftFees() {
-      systemSettings.shift1Fee = parseFloat(document.getElementById('feeShift1').value) || 200;
-      systemSettings.shift2Fee = parseFloat(document.getElementById('feeShift2').value) || 250;
-      systemSettings.shift3Fee = parseFloat(document.getElementById('feeShift3').value) || 250;
-      systemSettings.fullDayFee = parseFloat(document.getElementById('feeFullDay').value) || 700;
+    function saveUpiSettings() {
+      systemSettings.ownerUpi = document.getElementById('upiIdInput').value.trim() || "sarvesh@upi";
+      systemSettings.ownerQrUrl = document.getElementById('qrUrlInput').value.trim();
       syncSettings();
       closeModal();
-      showToast("Shift fees updated and live on Home Screen!", "success");
-      renderCurrentView();
+      alert("UPI Details saved and synced across all devices!");
     }
 
     function openOwnerSettingsModal() {
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
-        <h3 class="text-base sm:text-lg font-bold text-white mb-2">Owner Credentials & Controls</h3>
-        <p class="text-xs text-slate-400 mb-4">Update administrator name, login PIN, and linked WhatsApp number.</p>
-        
+        <h3 class="text-base sm:text-lg font-bold text-white mb-3">Change Owner Login Credentials</h3>
+        <p class="text-xs text-slate-400 mb-4">Jo username aur password yahan set karenge, future me sirf usi se portal login hoga.</p>
         <div class="space-y-3.5 text-xs">
           <div>
-            <label class="block text-slate-400 mb-1">Owner / Admin Name</label>
-            <input type="text" id="ownerNameInput" value="${systemSettings.adminUser}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
+            <label class="block text-slate-400 mb-1">New Owner Username / Name</label>
+            <input type="text" id="newOwnerName" value="${systemSettings.ownerUsername}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
           </div>
           <div>
-            <label class="block text-slate-400 mb-1">Login PIN / Password</label>
-            <input type="text" id="ownerNewPinInput" value="${systemSettings.adminPin}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
-          </div>
-          <div>
-            <label class="block text-slate-400 mb-1">Owner WhatsApp Number (Include country code e.g. 91...)</label>
-            <input type="text" id="ownerPhoneInput" value="${systemSettings.ownerPhone}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
-          </div>
-
-          <div class="pt-3 border-t border-slate-800/80 flex flex-col gap-2">
-            <button onclick="printMasterPdf()" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold transition flex items-center justify-center gap-2">
-              <i class="fa-solid fa-file-pdf text-rose-400"></i> Download / Print Full Master PDF
-            </button>
-            <button onclick="sendOwnerWhatsAppReport()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold transition flex items-center justify-center gap-2">
-              <i class="fa-brands fa-whatsapp"></i> Send Monthly WhatsApp Summary
-            </button>
-          </div>
-
-          <div class="flex justify-end gap-2 pt-2">
-            <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
-            <button onclick="saveOwnerSettings()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold">Save Settings</button>
-          </div>
-        </div>
-      `;
-      document.getElementById('modalOverlay').classList.remove('hidden');
-    }
-
-    function saveOwnerSettings() {
-      const name = document.getElementById('ownerNameInput').value.trim();
-      const pin = document.getElementById('ownerNewPinInput').value.trim();
-      const phone = document.getElementById('ownerPhoneInput').value.trim();
-
-      if (!name || !pin || !phone) {
-        showToast("Please fill all required fields.", "error");
-        return;
-      }
-
-      systemSettings.adminUser = name;
-      systemSettings.adminPin = pin;
-      systemSettings.ownerPhone = phone;
-
-      syncSettings();
-      closeModal();
-      showToast("Owner credentials and WhatsApp settings updated!", "success");
-      renderOwnerView();
-    }
-
-    function openChangeWifiModal() {
-      const modal = document.getElementById('modalContent');
-      modal.innerHTML = `
-        <h3 class="text-base sm:text-lg font-bold text-white mb-2">Change Library 5G Wi-Fi</h3>
-        <p class="text-xs text-slate-400 mb-4">Instantly updates the password on all student portals.</p>
-        <div class="space-y-3 text-xs">
-          <div>
-            <label class="block text-slate-400 mb-1">Wi-Fi Network Name (SSID)</label>
-            <input type="text" id="wifiNameInput" value="${systemSettings.wifiName}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
-          </div>
-          <div>
-            <label class="block text-slate-400 mb-1">Wi-Fi Password</label>
-            <input type="text" id="wifiPassInput" value="${systemSettings.wifiPass}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
+            <label class="block text-slate-400 mb-1">New Password</label>
+            <input type="text" id="newOwnerPass" value="${systemSettings.ownerPassword}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
           </div>
           <div class="flex justify-end gap-2 pt-3">
             <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
-            <button onclick="saveWifiSettings()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold">Update Wi-Fi</button>
+            <button onclick="saveOwnerCredentials()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold">Update Credentials</button>
           </div>
         </div>
       `;
       document.getElementById('modalOverlay').classList.remove('hidden');
     }
 
-    function saveWifiSettings() {
-      systemSettings.wifiName = document.getElementById('wifiNameInput').value.trim();
-      systemSettings.wifiPass = document.getElementById('wifiPassInput').value.trim();
+    function saveOwnerCredentials() {
+      const u = document.getElementById('newOwnerName').value.trim();
+      const p = document.getElementById('newOwnerPass').value.trim();
+      if (!u || !p) {
+        alert("Username aur Password blank nahi ho sakte!");
+        return;
+      }
+      systemSettings.ownerUsername = u;
+      systemSettings.ownerPassword = p;
       syncSettings();
       closeModal();
-      showToast("Wi-Fi credentials updated across all portals!", "success");
-      renderCurrentView();
+      alert("Credentials cloud database me update ho gaye!");
+    }
+
+    function openPaymentModal() {
+      const modal = document.getElementById('modalContent');
+      const due = loggedInStudent ? loggedInStudent.dueFee : 0;
+      const upiUrl = `upi://pay?pa=${encodeURIComponent(systemSettings.ownerUpi)}&pn=SS%20Digital%20Library&am=${due > 0 ? due : ''}&cu=INR`;
+      const qrApiUrl = systemSettings.ownerQrUrl || `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiUrl)}`;
+
+      modal.innerHTML = `
+        <div class="text-center pb-2">
+          <div class="h-11 w-11 rounded-2xl bg-emerald-600/20 text-emerald-400 flex items-center justify-center mx-auto text-xl mb-2.5 border border-emerald-500/30">
+            <i class="fa-solid fa-qrcode"></i>
+          </div>
+          <h3 class="text-lg font-bold text-white">Pay Fee via UPI / QR</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Scan using any UPI App (GPay, PhonePe, Paytm)</p>
+        </div>
+
+        <div class="my-4 p-4 bg-[#050914] border border-slate-800 rounded-2xl text-center">
+          <div class="bg-white p-3 rounded-xl inline-block shadow-inner mb-3">
+            <img src="${qrApiUrl}" alt="UPI QR Code" class="w-44 h-44 mx-auto object-contain">
+          </div>
+          <div class="text-xs space-y-1">
+            <p class="text-slate-400">Library UPI ID: <strong class="text-emerald-400 font-mono text-sm">${systemSettings.ownerUpi}</strong></p>
+            ${due > 0 ? `<p class="text-rose-400 font-bold">Your Pending Fee: ₹${due}</p>` : `<p class="text-emerald-400 font-medium">No pending dues! (Pay advance renewal)</p>`}
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <a href="${upiUrl}" class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs transition text-center flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-mobile-screen"></i> Direct Pay on Phone
+          </a>
+          <button onclick="closeModal()" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-bold text-xs transition">Close</button>
+        </div>
+      `;
+      document.getElementById('modalOverlay').classList.remove('hidden');
     }
 
     function openAdmissionModal(targetDesk = null) {
@@ -1283,13 +994,26 @@
       const isAdvanceLock = document.getElementById('admAdvanceLock').checked;
 
       if (!name || phone.length !== 10 || isNaN(desk)) {
-        showToast("Enter valid student name, 10-digit mobile, and desk (1-70).", "error");
+        alert("Please enter a valid student name, 10-digit mobile, and desk (1-70).");
         return;
       }
 
+      // Check Mobile Duplication
       const existing = studentsData.find(s => s.phone === phone);
       if (existing) {
-        showToast(`Mobile already registered for ${existing.name}!`, "error");
+        alert(`Mobile number already registered for ${existing.name}!`);
+        return;
+      }
+
+      // Check Seat Conflict on Same Shift (Bug Prevention)
+      const seatConflict = studentsData.find(s => {
+        if (Number(s.desk) !== desk) return false;
+        if (shift === 'fullday' || s.shift === 'fullday') return true;
+        return s.shift === shift;
+      });
+
+      if (seatConflict) {
+        alert(`Desk #${desk} is already booked in ${shift.toUpperCase()} by ${seatConflict.name}! Please choose another desk.`);
         return;
       }
 
@@ -1308,17 +1032,14 @@
 
       syncStudents();
       closeModal();
-      showToast(`Student ${name} enrolled successfully!`, "success");
       sendStudentWelcomeSlip(studentsData.length - 1);
     }
 
     function deleteStudentRecord(phone) {
       const idx = studentsData.findIndex(s => s.phone === phone);
       if (idx !== -1 && confirm(`Delete student record for ${studentsData[idx].name}? This cannot be undone.`)) {
-        const studentName = studentsData[idx].name;
         studentsData.splice(idx, 1);
         syncStudents();
-        showToast(`Record for ${studentName} deleted.`, "info");
       }
     }
 
@@ -1369,16 +1090,134 @@
       document.getElementById('modalOverlay').classList.remove('hidden');
     }
 
+    function openManageNoticesModal() {
+      const modal = document.getElementById('modalContent');
+      modal.innerHTML = `
+        <h3 class="text-base sm:text-lg font-bold text-white mb-3">Manage Library Notices</h3>
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">Silence & Rules Notice</label>
+            <textarea id="noticeInput1" rows="3" class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500">${systemSettings.notice1}</textarea>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">General / Wi-Fi Announcement</label>
+            <textarea id="noticeInput2" rows="3" class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500">${systemSettings.notice2}</textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-3">
+            <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
+            <button onclick="saveNotices()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold">Save Notices</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('modalOverlay').classList.remove('hidden');
+    }
+
+    function saveNotices() {
+      systemSettings.notice1 = document.getElementById('noticeInput1').value.trim();
+      systemSettings.notice2 = document.getElementById('noticeInput2').value.trim();
+      syncSettings();
+      closeModal();
+    }
+
+    function openEditShiftFeesModal() {
+      const modal = document.getElementById('modalContent');
+      modal.innerHTML = `
+        <h3 class="text-base sm:text-lg font-bold text-white mb-3">Edit Shift Monthly Pricing</h3>
+        <div class="space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-400 mb-1">Shift 1 Fee (₹)</label>
+              <input type="number" id="feeShift1" value="${systemSettings.shift1Fee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Shift 2 Fee (₹)</label>
+              <input type="number" id="feeShift2" value="${systemSettings.shift2Fee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-400 mb-1">Shift 3 Fee (₹)</label>
+              <input type="number" id="feeShift3" value="${systemSettings.shift3Fee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">All Shift (Full Day) (₹)</label>
+              <input type="number" id="feeFullDay" value="${systemSettings.fullDayFee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-3">
+            <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
+            <button onclick="saveShiftFees()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold">Update Fees</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('modalOverlay').classList.remove('hidden');
+    }
+
+    function saveShiftFees() {
+      systemSettings.shift1Fee = parseFloat(document.getElementById('feeShift1').value) || 200;
+      systemSettings.shift2Fee = parseFloat(document.getElementById('feeShift2').value) || 250;
+      systemSettings.shift3Fee = parseFloat(document.getElementById('feeShift3').value) || 250;
+      systemSettings.fullDayFee = parseFloat(document.getElementById('feeFullDay').value) || 700;
+      syncSettings();
+      closeModal();
+    }
+
+    function openChangeWifiModal() {
+      const modal = document.getElementById('modalContent');
+      modal.innerHTML = `
+        <h3 class="text-base sm:text-lg font-bold text-white mb-3">Change Library 5G Wi-Fi</h3>
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">Wi-Fi Network Name (SSID)</label>
+            <input type="text" id="wifiNameInput" value="${systemSettings.wifiName}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Wi-Fi Password</label>
+            <input type="text" id="wifiPassInput" value="${systemSettings.wifiPass}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
+          </div>
+          <div class="flex justify-end gap-2 pt-3">
+            <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
+            <button onclick="saveWifiSettings()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold">Update Wi-Fi</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('modalOverlay').classList.remove('hidden');
+    }
+
+    function saveWifiSettings() {
+      systemSettings.wifiName = document.getElementById('wifiNameInput').value.trim();
+      systemSettings.wifiPass = document.getElementById('wifiPassInput').value.trim();
+      syncSettings();
+      closeModal();
+    }
+
     function closeModal() {
       document.getElementById('modalOverlay').classList.add('hidden');
     }
 
-    // --- WhatsApp Alerts & Receipts ---
+    // --- Student Attendance & WhatsApp Alerts ---
+    function markStudentAttendance() {
+      if (!loggedInStudent) return;
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const record = `${getTodayString()} ${timeStr}`;
+
+      if (!loggedInStudent.attendanceHistory) loggedInStudent.attendanceHistory = [];
+      loggedInStudent.attendanceHistory.push(record);
+
+      const idx = studentsData.findIndex(s => s.phone === loggedInStudent.phone);
+      if (idx !== -1) {
+        studentsData[idx] = loggedInStudent;
+        syncStudents();
+      }
+      renderUnifiedHomepage();
+    }
+
     function sendFeeReminderWhatsApp(phone) {
       const s = studentsData.find(st => st.phone === phone);
       if (!s) return;
       const daysLeft = getDaysDiff(s.expiryDate);
-      const msg = `*Namaste ${s.name} ji,*\nReminder from *SS Digital Library, Prayagraj*:\n\n* Desk: #${s.desk}\n* Shift: ${s.shift.toUpperCase()}\n* Validity End Date: ${s.expiryDate} (${daysLeft >= 0 ? daysLeft + ' days remaining' : 'Expired'})\n* Pending Due Amount: ₹${s.dueFee}\n\nPlease renew your seat reservation on time to avoid desk cancellation.\n\nThank you!`;
+      const msg = `*Namaste ${s.name} ji,*\nReminder from *SS Digital Library, Prayagraj*:\n\n* Desk: #${s.desk}\n* Shift: ${s.shift.toUpperCase()}\n* Validity End Date: ${s.expiryDate} (${daysLeft >= 0 ? daysLeft + ' days remaining' : 'Expired'})\n* Pending Due Amount: ₹${s.dueFee}\n* UPI for Payment: ${systemSettings.ownerUpi}\n\nPlease renew your seat on time to avoid desk cancellation.\n\nThank you!`;
       window.open(`https://api.whatsapp.com/send?phone=91${s.phone}&text=${encodeURIComponent(msg)}`, '_blank');
     }
 
@@ -1389,11 +1228,10 @@
       });
 
       if (expiring.length === 0) {
-        showToast("No students currently expiring within 3 days!", "info");
+        alert("No students currently expiring within 3 days!");
         return;
       }
 
-      showToast(`Found ${expiring.length} students expiring soon. Opening WhatsApp for ${expiring[0].name}...`, "success");
       sendFeeReminderWhatsApp(expiring[0].phone);
     }
 
@@ -1401,14 +1239,6 @@
       const s = studentsData[idx];
       const msg = `*Namaste ${s.name} ji,*\nWelcome to *SS Digital Library, Prayagraj*!\n\nYour Desk Admission Details:\n* Desk: #${s.desk}\n* Shift: ${s.shift.toUpperCase()}\n* Validity Till: ${s.expiryDate}\n* Fees Paid: ₹${s.paidFee}\n* Due Fees: ₹${s.dueFee}\n* 5G Wi-Fi: ${systemSettings.wifiName}\n\nLogin to the portal to mark attendance daily. Happy studying!`;
       window.open(`https://api.whatsapp.com/send?phone=91${s.phone}&text=${encodeURIComponent(msg)}`, '_blank');
-    }
-
-    function sendOwnerWhatsAppReport() {
-      const totalCollected = studentsData.reduce((acc, s) => acc + (Number(s.paidFee) || 0), 0);
-      const totalDues = studentsData.reduce((acc, s) => acc + (Number(s.dueFee) || 0), 0);
-
-      const report = `*SS Digital Library, Prayagraj*\n*Monthly Financial Summary:*\n\nActive Admissions: ${studentsData.length} / 70\nFees Collected: ₹${totalCollected}\nOutstanding Dues: ₹${totalDues}\n\nGenerated on: ${getTodayString()}`;
-      window.open(`https://api.whatsapp.com/send?phone=${systemSettings.ownerPhone}&text=${encodeURIComponent(report)}`, '_blank');
     }
 
     function printStudentInvoice(phone) {
@@ -1438,34 +1268,10 @@
       window.print();
     }
 
-    function printMasterPdf() {
-      const printBox = document.getElementById('printableSlipContainer');
-      printBox.innerHTML = `
-        <div style="font-family: sans-serif; padding: 24px; color: #000;">
-          <h1 style="margin: 0; font-size: 20px;">SS DIGITAL LIBRARY, PRAYAGRAJ</h1>
-          <p style="margin: 4px 0 16px 0; font-size: 12px; color: #555;">Master Enrolled Students Report — ${getTodayString()}</p>
-          <table style="width: 100%; border-collapse: collapse; font-size: 11px; text-align: left;" border="1" cellpadding="6">
-            <thead>
-              <tr style="background: #f1f5f9;">
-                <th>Desk</th><th>Name</th><th>Phone</th><th>Shift</th><th>Expiry Date</th><th>Paid</th><th>Due</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${studentsData.map(s => `
-                <tr>
-                  <td>#${s.desk}</td><td>${s.name}</td><td>${s.phone}</td><td>${s.shift}</td><td>${s.expiryDate}</td><td>₹${s.paidFee}</td><td>₹${s.dueFee}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      `;
-      window.print();
-    }
-
-    // Initialize View on Page Load
+    // Initialize Engine
     window.onload = () => {
-      renderCurrentView();
+      restoreSession();
+      renderUnifiedHomepage();
     };
   </script>
 </body>
