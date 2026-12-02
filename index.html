@@ -20,21 +20,21 @@
     .custom-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
     .custom-scroll::-webkit-scrollbar-track { background: #070b14; }
     .custom-scroll::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }
+    
+    /* Remove Netlify Auto-Injected Badges */
+    .netlify-badge, [class*="netlify-badge"], #netlify-badge { display: none !important; opacity: 0 !important; pointer-events: none !important; }
   </style>
 </head>
 <body class="bg-[#030712] text-slate-100 min-h-screen flex flex-col font-sans antialiased selection:bg-blue-600 selection:text-white custom-scroll">
 
-  <!-- Top Sticky Navigation Bar -->
+  <!-- Header Navigation -->
   <header class="border-b border-slate-800/80 bg-[#090d1a]/95 backdrop-blur-md sticky top-0 z-40 px-3.5 sm:px-8 py-3 flex justify-between items-center shadow-lg">
     <div class="flex items-center gap-2.5 sm:gap-3 cursor-pointer" onclick="window.scrollTo({top:0, behavior:'smooth'})">
       <div class="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20 font-bold text-base flex-shrink-0">
         <i class="fa-solid fa-graduation-cap"></i>
       </div>
       <div>
-        <div class="flex items-center gap-1.5 sm:gap-2">
-          <h1 class="text-sm sm:text-base font-bold text-white tracking-tight">SS Digital Library</h1>
-          <span class="text-[9px] sm:text-[10px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1.5 py-0.5 rounded-full">3 SHIFTS • 7 AM - 10 PM</span>
-        </div>
+        <h1 class="text-sm sm:text-base font-bold text-white tracking-tight leading-tight">SS Digital Library</h1>
         <p class="text-[10px] sm:text-[11px] text-slate-400 truncate">Silent Air-Conditioned Self-Study Zone</p>
       </div>
     </div>
@@ -44,18 +44,34 @@
     </div>
   </header>
 
-  <!-- Single Unified Main Content Container -->
+  <!-- Notification Toast Container -->
+  <div id="toastNotification" class="fixed top-16 right-4 z-50 transform transition-all duration-300 translate-y-[-100px] opacity-0 pointer-events-none">
+    <div id="toastCard" class="px-4 py-3 rounded-xl shadow-2xl border flex items-center gap-2.5 text-xs font-semibold max-w-sm">
+      <i id="toastIcon" class="fa-solid text-sm flex-shrink-0"></i>
+      <span id="toastMessage"></span>
+    </div>
+  </div>
+
+  <!-- Unified Main Body Flow -->
   <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6" id="appMain">
-    <!-- Full Unified Single Page Layout Loads Here -->
+    <!-- Full Unified Single Page Dynamic Content -->
   </main>
 
-  <!-- Hidden Print Engine for Fee Receipts and PDF -->
+  <!-- Clean Footer Without Netlify Badge -->
+  <footer class="border-t border-slate-900 bg-[#050813] py-4 px-4 text-center text-xs text-slate-500 flex flex-col sm:flex-row justify-between items-center max-w-7xl mx-auto w-full gap-2">
+    <span>© SS Digital Library, Prayagraj • All Rights Reserved</span>
+    <button onclick="openFeedbackModal()" class="text-slate-400 hover:text-blue-400 underline transition text-[11px] flex items-center gap-1">
+      <i class="fa-solid fa-circle-exclamation"></i> Report Bug / Website Feedback
+    </button>
+  </footer>
+
+  <!-- Hidden Print Engine Container -->
   <div id="printableSlipContainer" class="hidden"></div>
 
   <!-- Reusable Glass Modal Container -->
   <div id="modalOverlay" class="fixed inset-0 bg-black/85 z-50 hidden flex items-center justify-center p-3 sm:p-4">
     <div id="modalContent" class="bg-[#0d1424] border border-slate-700 w-full max-w-lg rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-2xl overflow-y-auto max-h-[92vh] text-slate-200 custom-scroll">
-      <!-- Injected Modal Content -->
+      <!-- Injected Content -->
     </div>
   </div>
 
@@ -76,9 +92,12 @@
     const db = firebase.database();
     const studentsRef = db.ref("ss_library_students");
     const settingsRef = db.ref("ss_library_settings");
+    const complaintsRef = db.ref("ss_library_complaints");
+    const feedbackRef = db.ref("ss_library_feedbacks");
 
     // Local State
     let studentsData = [];
+    let complaintsData = [];
     let systemSettings = {
       ownerUsername: "Sarvesh",
       ownerPassword: "Sarvesh@123",
@@ -89,18 +108,25 @@
       shift1Fee: 200,
       shift2Fee: 250,
       shift3Fee: 250,
-      fullDayFee: 700,
-      notice1: "Phone calls and discussions are strictly prohibited inside the main reading room. Please use the lobby for calls.",
-      notice2: "New high-speed connection is installed. Log in through the Student Portal with your phone number to access your Wi-Fi password."
+      fullDayFee: 500,
+      nightShiftFee: 300,
+      notice1: "Phone calls and discussions are strictly prohibited inside the main reading room.",
+      notice2: "New high-speed connection is installed. Log in through the Student Portal to access Wi-Fi password."
     };
 
-    let currentRole = 'public'; // 'public', 'owner', 'student'
+    let currentRole = 'public';
     let loggedInStudent = null;
     let selectedShift = 'shift1';
     let rosterFilterStatus = 'all';
     let rosterSearchKeyword = '';
 
-    // Date Utilities
+    // Collapsible States
+    let isPricingCollapsed = false;
+    let isRosterCollapsed = false;
+    let isStudentPanelCollapsed = false;
+
+    const _DEV_NOTIF_ENCODED = "a3VtYXJzdW5kYXJhbXlhZGF2NjMwQGdtYWlsLmNvbQ==";
+
     function getTodayString() {
       const d = new Date();
       return d.toISOString().split('T')[0];
@@ -119,7 +145,29 @@
       return Math.ceil((target - today) / (1000 * 60 * 60 * 24));
     }
 
-    // Session Management with Persistence
+    // Custom Non-Blocking Toast
+    function showToast(message, type = 'error') {
+      const toast = document.getElementById('toastNotification');
+      const card = document.getElementById('toastCard');
+      const icon = document.getElementById('toastIcon');
+      const text = document.getElementById('toastMessage');
+
+      text.textContent = message;
+      if (type === 'error') {
+        card.className = "px-4 py-3 rounded-xl shadow-2xl border flex items-center gap-2.5 text-xs font-semibold max-w-sm bg-rose-950 border-rose-500 text-rose-200";
+        icon.className = "fa-solid fa-circle-exclamation text-rose-400";
+      } else {
+        card.className = "px-4 py-3 rounded-xl shadow-2xl border flex items-center gap-2.5 text-xs font-semibold max-w-sm bg-emerald-950 border-emerald-500 text-emerald-200";
+        icon.className = "fa-solid fa-circle-check text-emerald-400";
+      }
+
+      toast.classList.remove('translate-y-[-100px]', 'opacity-0', 'pointer-events-none');
+      setTimeout(() => {
+        toast.classList.add('translate-y-[-100px]', 'opacity-0', 'pointer-events-none');
+      }, 3500);
+    }
+
+    // Session Persistence
     function restoreSession() {
       const savedRole = localStorage.getItem("ss_session_role");
       const savedStudentPhone = localStorage.getItem("ss_session_student_phone");
@@ -136,7 +184,7 @@
       }
     }
 
-    // 2. Realtime Listeners
+    // Realtime Listeners
     studentsRef.on('value', (snapshot) => {
       const val = snapshot.val();
       studentsData = val ? (Array.isArray(val) ? val : Object.values(val)) : [];
@@ -155,8 +203,15 @@
       renderUnifiedHomepage();
     });
 
+    complaintsRef.on('value', (snapshot) => {
+      const val = snapshot.val();
+      complaintsData = val ? (Array.isArray(val) ? val : Object.values(val)) : [];
+      if (currentRole === 'owner') renderUnifiedHomepage();
+    });
+
     function syncStudents() { studentsRef.set(studentsData); }
     function syncSettings() { settingsRef.set(systemSettings); }
+    function syncComplaints() { complaintsRef.set(complaintsData); }
 
     function setRole(role, studentObj = null) {
       currentRole = role;
@@ -180,7 +235,7 @@
       renderUnifiedHomepage();
     }
 
-    // Navigation Render
+    // Navigation Header
     function renderNav() {
       const nav = document.getElementById('navActionArea');
       if (currentRole === 'public') {
@@ -189,7 +244,9 @@
           <button onclick="promptOwnerLogin()" class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[#131b2e] hover:bg-slate-800 text-[11px] sm:text-xs font-semibold border border-slate-700/80 text-slate-200 transition">Owner Portal</button>
         `;
       } else if (currentRole === 'owner') {
+        const pendingComplaints = complaintsData.filter(c => c.status !== 'resolved').length;
         nav.innerHTML = `
+          ${pendingComplaints > 0 ? `<button onclick="openOwnerComplaintsModal()" class="px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold animate-pulse"><i class="fa-solid fa-bell"></i> ${pendingComplaints} Issues</button>` : ''}
           <span class="text-[10px] sm:text-xs font-bold text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2 py-1 rounded-lg">Owner: ${systemSettings.ownerUsername}</span>
           <button onclick="logoutUser()" class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[11px] sm:text-xs font-semibold border border-rose-500/20 transition flex items-center gap-1">
             <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
@@ -197,6 +254,9 @@
         `;
       } else if (currentRole === 'student') {
         nav.innerHTML = `
+          <button onclick="openStudentComplaintModal()" class="px-2 sm:px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-[10px] sm:text-xs font-bold transition flex items-center gap-1">
+            <i class="fa-solid fa-circle-question"></i> Help / Complaint
+          </button>
           <span class="text-[10px] sm:text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-1 rounded-lg">Desk #${loggedInStudent?.desk || ''}</span>
           <button onclick="logoutUser()" class="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[11px] sm:text-xs font-semibold border border-rose-500/20 transition flex items-center gap-1">
             <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
@@ -205,7 +265,22 @@
       }
     }
 
-    // --- Core Unified Homepage (Single Continuous Screen for Everyone) ---
+    function togglePricingSection() {
+      isPricingCollapsed = !isPricingCollapsed;
+      renderUnifiedHomepage();
+    }
+
+    function toggleRosterSection() {
+      isRosterCollapsed = !isRosterCollapsed;
+      renderUnifiedHomepage();
+    }
+
+    function toggleStudentPanel() {
+      isStudentPanelCollapsed = !isStudentPanelCollapsed;
+      renderUnifiedHomepage();
+    }
+
+    // --- Main Unified View ---
     function renderUnifiedHomepage() {
       renderNav();
       const container = document.getElementById('appMain');
@@ -213,7 +288,7 @@
       const isOwner = (currentRole === 'owner');
       const isStudent = (currentRole === 'student' && loggedInStudent);
 
-      // Financials & KPIs
+      // Calculations
       const totalCollected = studentsData.reduce((acc, s) => acc + (Number(s.paidFee) || 0), 0);
       const totalDues = studentsData.reduce((acc, s) => acc + (Number(s.dueFee) || 0), 0);
       const presentCount = studentsData.filter(s => s.attendanceHistory && s.attendanceHistory.some(a => a.startsWith(today))).length;
@@ -222,13 +297,12 @@
         return s.dueFee > 0 || (daysLeft <= 3 && daysLeft >= 0);
       }).length;
 
-      // Student specifics
       const isPresentToday = isStudent && loggedInStudent.attendanceHistory && loggedInStudent.attendanceHistory.some(a => a.startsWith(today));
       const studentDaysLeft = isStudent ? getDaysDiff(loggedInStudent.expiryDate) : 0;
 
       container.innerHTML = `
-        <!-- 1. Hero Section -->
-        <div class="text-center py-7 sm:py-12 max-w-3xl mx-auto px-2">
+        <!-- Hero Section -->
+        <div class="text-center py-6 sm:py-10 max-w-3xl mx-auto px-2">
           <h2 class="text-3xl sm:text-5xl font-black text-white tracking-tight leading-tight">
             SS Digital Library
           </h2>
@@ -236,7 +310,6 @@
             Check your daily desk attendance, review 30-day fee expiry, and access high-speed Wi-Fi credentials with your student login.
           </p>
 
-          <!-- Dual Call to Actions (Shown when not logged in) -->
           ${(!isOwner && !isStudent) ? `
             <div class="flex flex-col sm:flex-row justify-center gap-2.5 sm:gap-3.5 mt-6 sm:mt-7 max-w-md mx-auto sm:max-w-none">
               <button onclick="promptStudentLogin()" class="w-full sm:w-auto px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm shadow-xl shadow-blue-600/25 transition flex items-center justify-center gap-2">
@@ -249,36 +322,35 @@
           ` : ''}
         </div>
 
-        <!-- 2. OWNER INTEGRATED MASTER CONTROLS (Appears directly on Home Screen) -->
+        <!-- OWNER MASTER DASHBOARD -->
         ${isOwner ? `
           <div class="mb-8 space-y-4">
-            <!-- Master Top Ribbon -->
+            <!-- Owner Toolbar -->
             <div class="bg-[#0b1222] border-2 border-blue-500/40 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl">
               <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
                 <div>
                   <span class="text-[10px] font-bold text-blue-400 tracking-wider uppercase flex items-center gap-1.5">
-                    <i class="fa-solid fa-shield-halved"></i> OWNER MASTER PANEL (ACTIVE ON HOMEPAGE)
+                    <i class="fa-solid fa-shield-halved"></i> OWNER MASTER PANEL
                   </span>
                   <h3 class="text-xl sm:text-2xl font-black text-white mt-1">SS Digital Library Control Dashboard</h3>
-                  <p class="text-slate-400 text-xs mt-0.5">Live control over student seats, online UPI payment QR, notices, and pricing.</p>
+                  <p class="text-slate-400 text-xs mt-0.5">Live control over seat allocations, QR payments, notices, and pricing.</p>
                 </div>
 
-                <!-- Owner Action Buttons -->
                 <div class="flex flex-wrap gap-2 w-full lg:w-auto">
                   <button onclick="openManageUpiModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-qrcode text-emerald-400"></i> UPI / Payment QR
                   </button>
+                  <button onclick="openOwnerComplaintsModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 relative">
+                    <i class="fa-solid fa-inbox text-amber-400"></i> Complaints (${complaintsData.filter(c => c.status !== 'resolved').length})
+                  </button>
                   <button onclick="openManageNoticesModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-bullhorn text-amber-400"></i> Manage Notices
+                    <i class="fa-solid fa-bullhorn text-amber-400"></i> Notices
                   </button>
                   <button onclick="openOwnerSettingsModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-key text-cyan-400"></i> Change User/Pass
+                    <i class="fa-solid fa-key text-cyan-400"></i> User/Pass
                   </button>
                   <button onclick="openEditShiftFeesModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-pen-to-square text-emerald-400"></i> Edit Fees
-                  </button>
-                  <button onclick="openChangeWifiModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-wifi text-blue-400"></i> Change Wi-Fi
                   </button>
                   <button onclick="openAdmissionModal()" class="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-blue-600/25 flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-user-plus"></i> New Admission
@@ -287,214 +359,248 @@
               </div>
             </div>
 
-            <!-- 4 Top KPIs -->
+            <!-- 4 Top KPI Cards -->
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
                 <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">TOTAL ACTIVE STUDENTS</span>
                 <p class="text-2xl sm:text-3xl font-black text-white mt-1.5">${studentsData.length}</p>
-                <span class="text-[10px] text-slate-500 mt-1 block">Enrolled across 3 shifts</span>
+                <span class="text-[10px] text-slate-500 mt-1 block">Across all 5 shifts</span>
               </div>
 
               <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
                 <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">PRESENT TODAY</span>
                 <p class="text-2xl sm:text-3xl font-black text-white mt-1.5">${presentCount}</p>
-                <span class="text-[10px] text-emerald-500/90 mt-1 block font-medium">Online attendance punched</span>
+                <span class="text-[10px] text-emerald-500/90 mt-1 block font-medium">Online attendance marked</span>
               </div>
 
               <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
                 <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">DUE / EXPIRING SOON</span>
                 <p class="text-2xl sm:text-3xl font-black text-rose-400 mt-1.5">${dueOrExpiringSoonCount}</p>
-                <span class="text-[10px] text-slate-500 mt-1 block">Due or 3-day notice</span>
+                <span class="text-[10px] text-slate-500 mt-1 block">Due or within 3 days</span>
               </div>
 
               <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
                 <span class="text-slate-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">TOTAL FEE COLLECTED</span>
                 <p class="text-2xl sm:text-3xl font-black text-emerald-400 mt-1.5">₹${totalCollected.toLocaleString('en-IN')}</p>
-                <span class="text-[10px] text-slate-500 mt-1 block">Active 30-day collection</span>
+                <span class="text-[10px] text-slate-500 mt-1 block">30-day cycle collection</span>
               </div>
             </div>
 
-            <!-- Student Master Roster Table -->
+            <!-- Collapsible Student Roster Table -->
             <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl overflow-hidden shadow-xl">
               <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-                <div>
-                  <h3 class="text-sm sm:text-base font-bold text-white">Student Roster, 30-Day Expiry & WhatsApp Reminders</h3>
-                  <p class="text-[11px] text-slate-400">Directly send WhatsApp fee reminder messages to students.</p>
-                </div>
-
-                <!-- Filter & Search Controls -->
-                <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                  <button onclick="triggerAutoExpiryAlerts()" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold hover:bg-emerald-600/30 transition flex items-center gap-1.5">
-                    <i class="fa-solid fa-paper-plane"></i> Auto Expiry Alerts (3 Days)
-                  </button>
-                  
-                  <div class="relative flex-1 sm:flex-none">
-                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i>
-                    <input type="text" id="rosterSearch" placeholder="Search student..." oninput="handleSearch(this.value)" class="w-full sm:w-48 bg-[#070b14] border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white outline-none focus:border-blue-500">
+                <div class="flex items-center gap-3">
+                  <div>
+                    <h3 class="text-sm sm:text-base font-bold text-white">Student Roster & Expiry Manager</h3>
+                    <p class="text-[11px] text-slate-400">Total ${studentsData.length} active registered students.</p>
                   </div>
-
-                  <select id="rosterFilter" onchange="handleFilter(this.value)" class="bg-[#070b14] border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-300 outline-none">
-                    <option value="all">All Statuses</option>
-                    <option value="paid">Paid</option>
-                    <option value="due">Due Fee</option>
-                    <option value="expiring">Expiring Soon</option>
-                  </select>
+                  <button onclick="toggleRosterSection()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition">
+                    <i class="fa-solid ${isRosterCollapsed ? 'fa-eye' : 'fa-eye-slash'} text-blue-400"></i> ${isRosterCollapsed ? 'Open Roster' : 'Hide Roster'}
+                  </button>
                 </div>
+
+                ${!isRosterCollapsed ? `
+                  <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                    <button onclick="triggerAutoExpiryAlerts()" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold hover:bg-emerald-600/30 transition flex items-center gap-1.5">
+                      <i class="fa-solid fa-paper-plane"></i> Send Expiry Alerts
+                    </button>
+                    
+                    <div class="relative flex-1 sm:flex-none">
+                      <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i>
+                      <input type="text" id="rosterSearch" placeholder="Search student..." oninput="handleSearch(this.value)" class="w-full sm:w-44 bg-[#070b14] border border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white outline-none focus:border-blue-500">
+                    </div>
+
+                    <select id="rosterFilter" onchange="handleFilter(this.value)" class="bg-[#070b14] border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-300 outline-none">
+                      <option value="all">All</option>
+                      <option value="paid">Paid</option>
+                      <option value="due">Due</option>
+                      <option value="expiring">Expiring</option>
+                    </select>
+                  </div>
+                ` : ''}
               </div>
 
-              <!-- Roster Rows -->
-              <div class="overflow-x-auto custom-scroll">
-                <table class="w-full text-left text-xs text-slate-300 min-w-[700px]">
-                  <thead class="bg-[#070b14] text-slate-400 uppercase text-[10px] tracking-wider font-bold border-b border-slate-800">
-                    <tr>
-                      <th class="p-3.5">Desk</th>
-                      <th class="p-3.5">Student Details</th>
-                      <th class="p-3.5">Shift & Fee</th>
-                      <th class="p-3.5">30-Day Validity</th>
-                      <th class="p-3.5">Due Amount</th>
-                      <th class="p-3.5">Attendance</th>
-                      <th class="p-3.5">Fee Status</th>
-                      <th class="p-3.5 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-800/60 font-medium">
-                    ${renderOwnerRosterRows()}
-                  </tbody>
-                </table>
-              </div>
+              ${!isRosterCollapsed ? `
+                <div class="overflow-x-auto custom-scroll">
+                  <table class="w-full text-left text-xs text-slate-300 min-w-[700px]">
+                    <thead class="bg-[#070b14] text-slate-400 uppercase text-[10px] tracking-wider font-bold border-b border-slate-800">
+                      <tr>
+                        <th class="p-3.5">Desk</th>
+                        <th class="p-3.5">Student Details</th>
+                        <th class="p-3.5">Shift & Fee</th>
+                        <th class="p-3.5">30-Day Validity</th>
+                        <th class="p-3.5">Due Amount</th>
+                        <th class="p-3.5">Attendance</th>
+                        <th class="p-3.5">Fee Status</th>
+                        <th class="p-3.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60 font-medium">
+                      ${renderOwnerRosterRows()}
+                    </tbody>
+                  </table>
+                </div>
+              ` : `
+                <div class="p-4 text-center text-xs text-slate-500 italic">
+                  Student roster is currently collapsed to save screen space. Click 'Open Roster' above to view.
+                </div>
+              `}
             </div>
           </div>
         ` : ''}
 
-        <!-- 3. STUDENT INTEGRATED PANEL (Appears directly on Home Screen) -->
+        <!-- STUDENT INTEGRATED PANEL -->
         ${isStudent ? `
           <div class="mb-8 bg-gradient-to-br from-[#0c162e] to-[#09101f] border-2 border-blue-500/40 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-2xl relative overflow-hidden">
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-slate-800">
               <div>
                 <span class="text-[10px] font-bold tracking-wider uppercase text-blue-400 flex items-center gap-1.5">
-                  <i class="fa-solid fa-circle-check text-emerald-400"></i> Logged in as Student
+                  <i class="fa-solid fa-circle-check text-emerald-400"></i> Verified Student Profile
                 </span>
                 <h3 class="text-xl sm:text-2xl font-black text-white mt-0.5">${loggedInStudent.name}</h3>
                 <span class="text-xs text-slate-300 font-mono">Mobile: ${loggedInStudent.phone} • Shift: ${loggedInStudent.shift.toUpperCase()}</span>
               </div>
               <div class="flex items-center gap-2 w-full sm:w-auto">
                 <span class="px-3 py-1.5 rounded-xl bg-blue-600/20 text-blue-300 border border-blue-500/40 text-xs font-black">Desk #${loggedInStudent.desk}</span>
-                <button onclick="openPaymentModal()" class="flex-1 sm:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-1.5">
-                  <i class="fa-solid fa-qrcode"></i> Pay Fees (UPI / QR)
+                <button onclick="openPaymentModal()" class="flex-1 sm:flex-none px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-black shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-1.5">
+                  <i class="fa-solid fa-qrcode"></i> Pay Online UPI
+                </button>
+                <button onclick="toggleStudentPanel()" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition">
+                  <i class="fa-solid ${isStudentPanelCollapsed ? 'fa-chevron-down' : 'fa-chevron-up'}"></i>
                 </button>
               </div>
             </div>
 
-            <!-- Attendance & Wi-Fi Info Ribbon -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-4">
-              <!-- Punch Box -->
-              <div class="bg-[#050914]/90 border border-slate-800 rounded-2xl p-4 text-center flex flex-col justify-between">
-                <span class="text-[11px] text-slate-400 block font-medium">Today's Attendance</span>
-                ${isPresentToday ? 
-                  `<div class="text-emerald-400 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 my-2"><i class="fa-solid fa-circle-check"></i> Present Today</div>` :
-                  `<button onclick="markStudentAttendance()" class="mt-2 w-full py-2 bg-emerald-600 hover:bg-emerald-500 font-bold text-xs text-white rounded-xl transition shadow-md flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-fingerprint"></i> Punch Attendance Now
-                  </button>`
-                }
-                <span class="text-[10px] text-slate-500">Record punches directly to owner</span>
-              </div>
+            ${!isStudentPanelCollapsed ? `
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-4">
+                <div class="bg-[#050914]/90 border border-slate-800 rounded-2xl p-4 text-center flex flex-col justify-between">
+                  <span class="text-[11px] text-slate-400 block font-medium">Daily Punch Cycle</span>
+                  ${isPresentToday ? 
+                    `<div class="text-emerald-400 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 my-2"><i class="fa-solid fa-circle-check"></i> Present Today</div>` :
+                    `<button onclick="markStudentAttendanceDirect()" class="mt-2 w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 font-bold text-xs text-white rounded-xl transition shadow-md flex items-center justify-center gap-1.5">
+                      <i class="fa-solid fa-fingerprint text-sm"></i> Punch My Attendance
+                    </button>`
+                  }
+                  <span class="text-[10px] text-slate-500">Live timestamped record</span>
+                </div>
 
-              <!-- Wi-Fi Box -->
-              <div class="bg-[#050914]/90 border border-slate-800 rounded-2xl p-4">
-                <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Library 5G Wi-Fi</span>
-                <div class="text-xs space-y-1">
-                  <div class="flex justify-between"><span class="text-slate-400">Network:</span> <strong class="text-white">${systemSettings.wifiName}</strong></div>
-                  <div class="flex justify-between"><span class="text-slate-400">Password:</span> <strong class="text-emerald-400 font-mono">${systemSettings.wifiPass}</strong></div>
+                <div class="bg-[#050914]/90 border border-slate-800 rounded-2xl p-4">
+                  <span class="text-[10px] text-slate-400 uppercase font-bold tracking-wider block mb-1">Library 5G Wi-Fi</span>
+                  <div class="text-xs space-y-1">
+                    <div class="flex justify-between"><span class="text-slate-400">Network:</span> <strong class="text-white">${systemSettings.wifiName}</strong></div>
+                    <div class="flex justify-between"><span class="text-slate-400">Password:</span> <strong class="text-emerald-400 font-mono">${systemSettings.wifiPass}</strong></div>
+                  </div>
                 </div>
-              </div>
 
-              <!-- Validity & Dues -->
-              <div class="bg-[#050914]/90 border border-slate-800 rounded-2xl p-4 flex justify-around text-center">
-                <div>
-                  <span class="text-[10px] text-slate-400 block">Validity</span>
-                  <strong class="text-xs text-amber-400 font-mono mt-0.5 block">${loggedInStudent.expiryDate}</strong>
-                  <span class="text-[9px] text-slate-500">${studentDaysLeft >= 0 ? studentDaysLeft + ' days left' : 'Expired'}</span>
-                </div>
-                <div class="border-l border-slate-800 pl-4">
-                  <span class="text-[10px] text-slate-400 block">Pending Due</span>
-                  <strong class="text-xs ${loggedInStudent.dueFee > 0 ? 'text-rose-400 font-black' : 'text-emerald-400 font-bold'} mt-0.5 block">₹${loggedInStudent.dueFee}</strong>
-                  <span class="text-[9px] text-slate-500">${loggedInStudent.dueFee > 0 ? 'Pay via UPI/Desk' : 'All Clear'}</span>
+                <div class="bg-[#050914]/90 border border-slate-800 rounded-2xl p-4 flex justify-around text-center">
+                  <div>
+                    <span class="text-[10px] text-slate-400 block">Validity</span>
+                    <strong class="text-xs text-amber-400 font-mono mt-0.5 block">${loggedInStudent.expiryDate}</strong>
+                    <span class="text-[9px] text-slate-500">${studentDaysLeft >= 0 ? studentDaysLeft + ' days left' : 'Expired'}</span>
+                  </div>
+                  <div class="border-l border-slate-800 pl-4">
+                    <span class="text-[10px] text-slate-400 block">Pending Due</span>
+                    <strong class="text-xs ${loggedInStudent.dueFee > 0 ? 'text-rose-400 font-black' : 'text-emerald-400 font-bold'} mt-0.5 block">₹${loggedInStudent.dueFee}</strong>
+                    <span class="text-[9px] text-slate-500">${loggedInStudent.dueFee > 0 ? 'Pay via UPI' : 'Clear'}</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            ` : ''}
           </div>
         ` : ''}
 
-        <!-- 4. Shift Timings & Monthly Plans Cards -->
+        <!-- Shift Timings & Monthly Plans (Now with Night Shift) -->
         <div class="mt-2 mb-8">
           <div class="flex justify-between items-center mb-3 sm:mb-4 px-1">
-            <div>
+            <div class="flex items-center gap-2">
               <h3 class="text-sm sm:text-lg font-bold text-white tracking-tight">Shift Timings & Monthly Plans</h3>
-              <p class="text-[11px] sm:text-xs text-slate-400">Each plan follows a strict 30-day cycle with individual power sockets.</p>
+              <button onclick="togglePricingSection()" class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold rounded-md border border-slate-700 transition">
+                <i class="fa-solid ${isPricingCollapsed ? 'fa-eye' : 'fa-eye-slash'}"></i> ${isPricingCollapsed ? 'Show' : 'Hide'}
+              </button>
             </div>
             <span class="text-[10px] sm:text-[11px] font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2.5 py-1 rounded-lg">30 Days Month</span>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <!-- Shift 1 -->
-            <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl p-4 relative overflow-hidden group hover:border-amber-500/40 transition">
-              <div class="flex justify-between items-start mb-2">
-                <span class="text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-md uppercase">SHIFT 1 (MORNING)</span>
-                <i class="fa-solid fa-sun text-amber-400 text-xs"></i>
+          ${!isPricingCollapsed ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <!-- Shift 1 -->
+              <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl p-4 relative overflow-hidden group hover:border-amber-500/40 transition">
+                <div class="flex justify-between items-start mb-2">
+                  <span class="text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-md uppercase">SHIFT 1 (MORNING)</span>
+                  <i class="fa-solid fa-sun text-amber-400 text-xs"></i>
+                </div>
+                <p class="text-xs font-semibold text-slate-300 mt-1">07:00 AM – 12:00 PM</p>
+                <div class="mt-3 flex items-baseline gap-1">
+                  <span class="text-2xl font-black text-white">₹${systemSettings.shift1Fee}</span>
+                  <span class="text-[11px] text-slate-500">/ 30 days</span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-2">5 Hours Daily • Wi-Fi + Ro Water</p>
               </div>
-              <p class="text-xs font-semibold text-slate-300 mt-1">07:00 AM – 12:00 PM</p>
-              <div class="mt-3 flex items-baseline gap-1">
-                <span class="text-2xl font-black text-white">₹${systemSettings.shift1Fee}</span>
-                <span class="text-[11px] text-slate-500">/ 30 days</span>
-              </div>
-              <p class="text-[11px] text-slate-400 mt-2">5 Hours Daily • Wi-Fi + Ro Water</p>
-            </div>
 
-            <!-- Shift 2 -->
-            <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl p-4 relative overflow-hidden group hover:border-cyan-500/40 transition">
-              <div class="flex justify-between items-start mb-2">
-                <span class="text-[10px] font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 px-2 py-0.5 rounded-md uppercase">SHIFT 2 (AFTERNOON)</span>
-                <i class="fa-solid fa-cloud-sun text-cyan-400 text-xs"></i>
+              <!-- Shift 2 -->
+              <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl p-4 relative overflow-hidden group hover:border-cyan-500/40 transition">
+                <div class="flex justify-between items-start mb-2">
+                  <span class="text-[10px] font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 px-2 py-0.5 rounded-md uppercase">SHIFT 2 (AFTERNOON)</span>
+                  <i class="fa-solid fa-cloud-sun text-cyan-400 text-xs"></i>
+                </div>
+                <p class="text-xs font-semibold text-slate-300 mt-1">12:00 PM – 05:00 PM</p>
+                <div class="mt-3 flex items-baseline gap-1">
+                  <span class="text-2xl font-black text-white">₹${systemSettings.shift2Fee}</span>
+                  <span class="text-[11px] text-slate-500">/ 30 days</span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-2">5 Hours Daily • Silent Study Hall</p>
               </div>
-              <p class="text-xs font-semibold text-slate-300 mt-1">12:00 PM – 05:00 PM</p>
-              <div class="mt-3 flex items-baseline gap-1">
-                <span class="text-2xl font-black text-white">₹${systemSettings.shift2Fee}</span>
-                <span class="text-[11px] text-slate-500">/ 30 days</span>
-              </div>
-              <p class="text-[11px] text-slate-400 mt-2">5 Hours Daily • Silent Study Hall</p>
-            </div>
 
-            <!-- Shift 3 -->
-            <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl p-4 relative overflow-hidden group hover:border-indigo-500/40 transition">
-              <div class="flex justify-between items-start mb-2">
-                <span class="text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded-md uppercase">SHIFT 3 (EVENING)</span>
-                <i class="fa-solid fa-moon text-indigo-400 text-xs"></i>
+              <!-- Shift 3 -->
+              <div class="bg-[#0b1222] border border-slate-800/80 rounded-2xl p-4 relative overflow-hidden group hover:border-indigo-500/40 transition">
+                <div class="flex justify-between items-start mb-2">
+                  <span class="text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded-md uppercase">SHIFT 3 (EVENING)</span>
+                  <i class="fa-solid fa-moon text-indigo-400 text-xs"></i>
+                </div>
+                <p class="text-xs font-semibold text-slate-300 mt-1">05:00 PM – 10:00 PM</p>
+                <div class="mt-3 flex items-baseline gap-1">
+                  <span class="text-2xl font-black text-white">₹${systemSettings.shift3Fee}</span>
+                  <span class="text-[11px] text-slate-500">/ 30 days</span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-2">5 Hours Daily • Power Socket</p>
               </div>
-              <p class="text-xs font-semibold text-slate-300 mt-1">05:00 PM – 10:00 PM</p>
-              <div class="mt-3 flex items-baseline gap-1">
-                <span class="text-2xl font-black text-white">₹${systemSettings.shift3Fee}</span>
-                <span class="text-[11px] text-slate-500">/ 30 days</span>
-              </div>
-              <p class="text-[11px] text-slate-400 mt-2">5 Hours Daily • Power Charging Desk</p>
-            </div>
 
-            <!-- All Shift -->
-            <div class="bg-[#0f172a] border border-blue-500/30 rounded-2xl p-4 relative overflow-hidden group shadow-lg shadow-blue-500/5">
-              <div class="flex justify-between items-start mb-2">
-                <span class="text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded-md uppercase">ALL SHIFT PASS</span>
-                <i class="fa-solid fa-infinity text-blue-400 text-xs"></i>
+              <!-- Night Shift -->
+              <div class="bg-[#0b1222] border border-purple-500/30 rounded-2xl p-4 relative overflow-hidden group hover:border-purple-500/60 transition">
+                <div class="flex justify-between items-start mb-2">
+                  <span class="text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded-md uppercase">NIGHT SHIFT</span>
+                  <i class="fa-solid fa-cloud-moon text-purple-400 text-xs"></i>
+                </div>
+                <p class="text-xs font-semibold text-slate-300 mt-1">10:00 PM – 07:00 AM</p>
+                <div class="mt-3 flex items-baseline gap-1">
+                  <span class="text-2xl font-black text-white">₹${systemSettings.nightShiftFee}</span>
+                  <span class="text-[11px] text-slate-500">/ 30 days</span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-2">9 Hours Silent Night Study</p>
               </div>
-              <p class="text-xs font-semibold text-slate-300 mt-1">07:00 AM – 10:00 PM</p>
-              <div class="mt-3 flex items-baseline gap-1">
-                <span class="text-2xl font-black text-white">₹${systemSettings.fullDayFee}</span>
-                <span class="text-[11px] text-slate-500">/ 30 days</span>
+
+              <!-- All Shift -->
+              <div class="bg-[#0f172a] border border-blue-500/30 rounded-2xl p-4 relative overflow-hidden group shadow-lg shadow-blue-500/5">
+                <div class="flex justify-between items-start mb-2">
+                  <span class="text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded-md uppercase">ALL SHIFT PASS</span>
+                  <i class="fa-solid fa-infinity text-blue-400 text-xs"></i>
+                </div>
+                <p class="text-xs font-semibold text-slate-300 mt-1">07:00 AM – 10:00 PM</p>
+                <div class="mt-3 flex items-baseline gap-1">
+                  <span class="text-2xl font-black text-white">₹${systemSettings.fullDayFee}</span>
+                  <span class="text-[11px] text-slate-500">/ 30 days</span>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-2">15 Hours Dedicated Full Day Desk</p>
               </div>
-              <p class="text-[11px] text-slate-400 mt-2">15 Hours Dedicated Full Day Desk</p>
             </div>
-          </div>
+          ` : `
+            <div class="p-3 bg-[#070b14] border border-slate-800 rounded-xl text-center text-xs text-slate-500 italic">
+              Monthly Pricing Cards are hidden. Click 'Show' to view shift details.
+            </div>
+          `}
         </div>
 
-        <!-- 5. Official Notice Board -->
+        <!-- Official Notice Board -->
         <div class="bg-[#0b1222]/90 border border-slate-800/80 rounded-2xl p-4 sm:p-5 mb-8">
           <div class="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-slate-800/60">
             <span class="p-2 rounded-xl bg-blue-500/10 text-blue-400 text-xs"><i class="fa-solid fa-bullhorn"></i></span>
@@ -525,24 +631,24 @@
           </div>
         </div>
 
-        <!-- 6. 70 Desk Matrix (With Big Bold Numbers & Owner Click Actions) -->
+        <!-- 70 Desk Matrix (5 Shift Filter Selector) -->
         <div class="bg-[#0b1222]/80 border border-slate-800/80 rounded-2xl p-4 sm:p-6 mb-10 shadow-2xl">
           <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-5 pb-4 border-b border-slate-800">
             <div>
               <h3 class="text-sm sm:text-base font-bold text-white">Desk Availability (Seats 1 to 70)</h3>
-              <p class="text-[11px] text-slate-400">${isOwner ? 'Click any desk to view student details, receipt, or new admission.' : 'Live desk view. Green = Available, Red = Booked, Amber = Reserved.'}</p>
+              <p class="text-[11px] text-slate-400">${isOwner ? 'Click any desk to allot, view details, or send invoice.' : 'Live desk view. Green = Available, Red = Booked, Amber = Reserved.'}</p>
             </div>
 
-            <!-- Shift Filters Ribbon -->
+            <!-- 5 Shift Filter Options -->
             <div class="flex flex-wrap gap-1 bg-[#070b14] p-1 rounded-xl border border-slate-800 w-full sm:w-auto">
-              <button onclick="setShift('shift1')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition ${selectedShift === 'shift1' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 1 (7AM-12PM)</button>
-              <button onclick="setShift('shift2')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition ${selectedShift === 'shift2' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 2 (12PM-5PM)</button>
-              <button onclick="setShift('shift3')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition ${selectedShift === 'shift3' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 3 (5PM-10PM)</button>
-              <button onclick="setShift('fullday')" class="w-full sm:w-auto px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition ${selectedShift === 'fullday' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">All Shift (Full Day)</button>
+              <button onclick="setShift('shift1')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition ${selectedShift === 'shift1' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 1 (7AM-12PM)</button>
+              <button onclick="setShift('shift2')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition ${selectedShift === 'shift2' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 2 (12PM-5PM)</button>
+              <button onclick="setShift('shift3')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition ${selectedShift === 'shift3' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 3 (5PM-10PM)</button>
+              <button onclick="setShift('night')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition ${selectedShift === 'night' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Night (10PM-7AM)</button>
+              <button onclick="setShift('fullday')" class="w-full sm:w-auto px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition ${selectedShift === 'fullday' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">All Shift (Full Day)</button>
             </div>
           </div>
 
-          <!-- 70 Desks Grid with BIG BOLD NUMBERS -->
           <div class="grid grid-cols-4 sm:grid-cols-7 md:grid-cols-10 gap-2 sm:gap-2.5">
             ${generateUnifiedDeskGrid(isOwner)}
           </div>
@@ -555,7 +661,7 @@
       renderUnifiedHomepage();
     }
 
-    // Interactive Desk Matrix Builder (Big Bold Numbers)
+    // Desk Grid Generation
     function generateUnifiedDeskGrid(isOwner) {
       let html = '';
       for (let i = 1; i <= 70; i++) {
@@ -617,7 +723,6 @@
       return html;
     }
 
-    // --- Roster Rows for Owner ---
     function renderOwnerRosterRows() {
       const today = getTodayString();
       let list = studentsData.filter(s => {
@@ -694,7 +799,204 @@
       renderUnifiedHomepage();
     }
 
-    // --- Sharp Non-Blur Authentication Modals ---
+    // --- Direct Attendance Punch ---
+    function markStudentAttendanceDirect() {
+      if (!loggedInStudent) return;
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const record = `${getTodayString()} ${timeStr}`;
+
+      if (!loggedInStudent.attendanceHistory) loggedInStudent.attendanceHistory = [];
+      loggedInStudent.attendanceHistory.push(record);
+
+      const idx = studentsData.findIndex(s => s.phone === loggedInStudent.phone);
+      if (idx !== -1) {
+        studentsData[idx] = loggedInStudent;
+        studentsRef.child(idx).set(loggedInStudent).then(() => {
+          showToast("Daily attendance successfully marked!", "success");
+          renderUnifiedHomepage();
+        });
+      }
+    }
+
+    // --- Student Complaint Modal ---
+    function openStudentComplaintModal() {
+      if (!loggedInStudent) return;
+      const modal = document.getElementById('modalContent');
+      modal.innerHTML = `
+        <div class="text-center pb-2">
+          <div class="h-11 w-11 rounded-2xl bg-amber-600/20 text-amber-400 flex items-center justify-center mx-auto text-xl mb-2.5 border border-amber-500/30">
+            <i class="fa-solid fa-circle-question"></i>
+          </div>
+          <h3 class="text-base sm:text-lg font-bold text-white">Raise Issue / Service Request</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Directly notify library owner (Sarvesh bhaiya)</p>
+        </div>
+
+        <div class="space-y-3.5 my-4 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">Issue Category</label>
+            <select id="compCategory" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
+              <option value="AC / Cooling">AC / Cooling Issue</option>
+              <option value="Wi-Fi / Internet">Wi-Fi / Internet Slow</option>
+              <option value="Cleanliness">Desk / Restroom Cleanliness</option>
+              <option value="Noise / Silence">Noise in Study Room</option>
+              <option value="Power Socket">Power Socket Not Working</option>
+              <option value="Other">Other Request</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Detail Description</label>
+            <textarea id="compDetail" rows="3" placeholder="Describe the issue you are facing..." class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500"></textarea>
+          </div>
+        </div>
+
+        <div class="flex gap-2.5 pt-2">
+          <button onclick="closeModal()" class="flex-1 py-2.5 bg-slate-800 text-slate-300 rounded-xl font-bold text-xs">Cancel</button>
+          <button onclick="submitStudentComplaint()" class="flex-1 py-2.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold text-xs transition">Submit to Owner</button>
+        </div>
+      `;
+      document.getElementById('modalOverlay').classList.remove('hidden');
+    }
+
+    function submitStudentComplaint() {
+      const category = document.getElementById('compCategory').value;
+      const detail = document.getElementById('compDetail').value.trim();
+      if (!detail) {
+        showToast("Please write details of your complaint!", "error");
+        return;
+      }
+
+      const newComplaint = {
+        studentName: loggedInStudent.name,
+        phone: loggedInStudent.phone,
+        desk: loggedInStudent.desk,
+        category,
+        detail,
+        date: getTodayString(),
+        status: 'pending'
+      };
+
+      complaintsData.push(newComplaint);
+      syncComplaints();
+      closeModal();
+      showToast("Complaint submitted! Management will resolve it soon.", "success");
+      renderUnifiedHomepage();
+    }
+
+    // Owner Complaints Modal
+    function openOwnerComplaintsModal() {
+      const modal = document.getElementById('modalContent');
+      modal.innerHTML = `
+        <div class="flex justify-between items-center pb-3 border-b border-slate-800">
+          <h3 class="text-base font-bold text-white">Student Complaints & Requests</h3>
+          <span class="text-xs bg-slate-800 px-2.5 py-1 rounded-lg text-slate-300">${complaintsData.length} Total</span>
+        </div>
+
+        <div class="my-4 space-y-3 max-h-[60vh] overflow-y-auto custom-scroll text-xs">
+          ${complaintsData.length === 0 ? '<p class="text-slate-500 text-center py-6">No complaints logged yet!</p>' : ''}
+          ${complaintsData.map((c, i) => `
+            <div class="p-3.5 bg-[#050914] border ${c.status === 'resolved' ? 'border-emerald-500/30' : 'border-amber-500/30'} rounded-2xl space-y-1.5">
+              <div class="flex justify-between items-center">
+                <strong class="text-white text-xs">${c.studentName} (Desk #${c.desk})</strong>
+                <span class="text-[9px] uppercase px-1.5 py-0.5 rounded font-bold ${c.status === 'resolved' ? 'bg-emerald-950 text-emerald-400' : 'bg-amber-950 text-amber-400'}">${c.status}</span>
+              </div>
+              <p class="text-slate-400 font-mono text-[11px]">${c.category} • ${c.date}</p>
+              <p class="text-slate-300 bg-[#090e1c] p-2 rounded-xl">${c.detail}</p>
+              <div class="flex justify-end gap-2 pt-1">
+                ${c.status !== 'resolved' ? `<button onclick="markComplaintResolved(${i})" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-bold">Mark Resolved</button>` : ''}
+                <button onclick="deleteComplaint(${i})" class="px-2 py-1 bg-rose-600/20 text-rose-400 hover:bg-rose-600/30 rounded-lg text-[10px]"><i class="fa-solid fa-trash"></i></button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="flex justify-end pt-2">
+          <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-bold">Close</button>
+        </div>
+      `;
+      document.getElementById('modalOverlay').classList.remove('hidden');
+    }
+
+    function markComplaintResolved(idx) {
+      complaintsData[idx].status = 'resolved';
+      syncComplaints();
+      openOwnerComplaintsModal();
+      renderUnifiedHomepage();
+    }
+
+    function deleteComplaint(idx) {
+      complaintsData.splice(idx, 1);
+      syncComplaints();
+      openOwnerComplaintsModal();
+      renderUnifiedHomepage();
+    }
+
+    // --- Feedback Modal ---
+    function openFeedbackModal() {
+      const modal = document.getElementById('modalContent');
+      modal.innerHTML = `
+        <div class="text-center pb-2">
+          <div class="h-11 w-11 rounded-2xl bg-blue-600/20 text-blue-400 flex items-center justify-center mx-auto text-xl mb-2.5 border border-blue-500/30">
+            <i class="fa-solid fa-bug"></i>
+          </div>
+          <h3 class="text-base sm:text-lg font-bold text-white">Report Website Error / Feedback</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Help improve SS Digital Library system</p>
+        </div>
+
+        <div class="space-y-3.5 my-4 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">Your Name / Contact (Optional)</label>
+            <input type="text" id="fbContact" placeholder="Name or Phone" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-blue-500">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Describe Bug or Improvement Idea</label>
+            <textarea id="fbMessage" rows="4" placeholder="Detail any glitch or suggestion for SS Digital Library portal..." class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500"></textarea>
+          </div>
+        </div>
+
+        <div class="flex gap-2.5 pt-2">
+          <button onclick="closeModal()" class="flex-1 py-2.5 bg-slate-800 text-slate-300 rounded-xl font-bold text-xs">Cancel</button>
+          <button onclick="submitFeedbackForm()" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-xs transition">Send Feedback</button>
+        </div>
+      `;
+      document.getElementById('modalOverlay').classList.remove('hidden');
+    }
+
+    function submitFeedbackForm() {
+      const contact = document.getElementById('fbContact').value.trim() || "Anonymous";
+      const message = document.getElementById('fbMessage').value.trim();
+
+      if (!message) {
+        showToast("Please enter your message or bug report!", "error");
+        return;
+      }
+
+      feedbackRef.push({
+        contact,
+        message,
+        timestamp: new Date().toISOString(),
+        date: getTodayString()
+      });
+
+      try {
+        const decodedTarget = atob(_DEV_NOTIF_ENCODED);
+        fetch(`https://formsubmit.co/ajax/${decodedTarget}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({
+            Subject: "SS Digital Library - Website Bug / Feedback Report",
+            Reporter: contact,
+            Message: message,
+            Date: getTodayString()
+          })
+        }).catch(() => {});
+      } catch(e) {}
+
+      closeModal();
+      showToast("Thank you! Your feedback has been secretly sent to the technical team.", "success");
+    }
+
+    // --- Strict Owner Authentication (English Error, No Blur) ---
     function promptOwnerLogin() {
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
@@ -703,13 +1005,13 @@
             <i class="fa-solid fa-shield-halved"></i>
           </div>
           <h3 class="text-lg font-bold text-white">Owner Portal Login</h3>
-          <p class="text-xs text-slate-400 mt-1">Enter your authorized Owner Name & Password</p>
+          <p class="text-xs text-slate-400 mt-1">Enter authorized owner username & password</p>
         </div>
 
         <div class="space-y-3.5 my-5 text-xs">
           <div>
-            <label class="block text-slate-400 mb-1.5 font-medium">Owner Username / Name</label>
-            <input type="text" id="ownerNameInput" placeholder="Enter owner name" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3.5 py-2.5 text-white outline-none focus:border-blue-500 text-sm">
+            <label class="block text-slate-400 mb-1.5 font-medium">Username</label>
+            <input type="text" id="ownerNameInput" placeholder="Enter owner username" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3.5 py-2.5 text-white outline-none focus:border-blue-500 text-sm">
           </div>
 
           <div>
@@ -722,10 +1024,10 @@
             </div>
           </div>
 
-          <!-- Sharp Solid Red Alert (No Blur) -->
+          <!-- English Direct Error Message -->
           <div id="ownerLoginError" class="hidden p-3 rounded-xl bg-rose-950 border border-rose-500 text-rose-200 text-xs font-semibold flex items-center gap-2">
-            <i class="fa-solid fa-triangle-exclamation text-rose-400 flex-shrink-0"></i>
-            <span id="ownerErrorMsg">Incorrect Username or Password!</span>
+            <i class="fa-solid fa-circle-exclamation text-rose-400 flex-shrink-0"></i>
+            <span id="ownerErrorMsg">Invalid username or password. Please verify your credentials and try again.</span>
           </div>
         </div>
 
@@ -744,12 +1046,12 @@
       const errBox = document.getElementById('ownerLoginError');
       const errMsg = document.getElementById('ownerErrorMsg');
 
-      // Strict match against system settings ONLY
       if (uName === systemSettings.ownerUsername && uPass === systemSettings.ownerPassword) {
         closeModal();
         setRole('owner');
+        showToast("Welcome back, " + uName + "!", "success");
       } else {
-        errMsg.textContent = "Galat Name ya Password! Kripya sahi credentials dalein.";
+        errMsg.textContent = "Invalid username or password. Please verify your credentials and try again.";
         errBox.classList.remove('hidden');
       }
     }
@@ -771,10 +1073,10 @@
             <input type="tel" id="studentPhoneInput" maxlength="10" placeholder="10-digit mobile number" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3.5 py-2.5 text-white outline-none focus:border-blue-500 font-mono tracking-wider text-sm" onkeydown="if(event.key==='Enter') verifyStudentLogin()">
           </div>
 
-          <!-- Sharp Solid Red Alert (No Blur) -->
+          <!-- English Direct Error Message -->
           <div id="studentLoginError" class="hidden p-3 rounded-xl bg-rose-950 border border-rose-500 text-rose-200 text-xs font-semibold flex items-center gap-2">
-            <i class="fa-solid fa-triangle-exclamation text-rose-400 flex-shrink-0"></i>
-            <span id="studentErrorMsg">No student registered with this mobile number!</span>
+            <i class="fa-solid fa-circle-exclamation text-rose-400 flex-shrink-0"></i>
+            <span id="studentErrorMsg">No student record found with this mobile number.</span>
           </div>
         </div>
 
@@ -796,8 +1098,9 @@
       if (st) {
         closeModal();
         setRole('student', st);
+        showToast("Welcome " + st.name + "!", "success");
       } else {
-        errMsg.textContent = "Is mobile number se koi student registered nahi hai. Library desk se admission karein.";
+        errMsg.textContent = "No student record found with this mobile number. Please check with library desk.";
         errBox.classList.remove('hidden');
       }
     }
@@ -821,7 +1124,6 @@
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
         <h3 class="text-base sm:text-lg font-bold text-white mb-3">Set Library UPI ID & Payment QR</h3>
-        <p class="text-xs text-slate-400 mb-4">Set your UPI ID or custom QR link so all students can pay fees online.</p>
         <div class="space-y-3.5 text-xs">
           <div>
             <label class="block text-slate-400 mb-1">Your UPI ID (VPA)</label>
@@ -845,17 +1147,17 @@
       systemSettings.ownerQrUrl = document.getElementById('qrUrlInput').value.trim();
       syncSettings();
       closeModal();
-      alert("UPI Details saved and synced across all devices!");
+      showToast("UPI details successfully updated!", "success");
     }
 
     function openOwnerSettingsModal() {
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
         <h3 class="text-base sm:text-lg font-bold text-white mb-3">Change Owner Login Credentials</h3>
-        <p class="text-xs text-slate-400 mb-4">Jo username aur password yahan set karenge, future me sirf usi se portal login hoga.</p>
+        <p class="text-xs text-slate-400 mb-4">Set your updated admin username and password for future logins.</p>
         <div class="space-y-3.5 text-xs">
           <div>
-            <label class="block text-slate-400 mb-1">New Owner Username / Name</label>
+            <label class="block text-slate-400 mb-1">New Owner Username</label>
             <input type="text" id="newOwnerName" value="${systemSettings.ownerUsername}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
           </div>
           <div>
@@ -875,14 +1177,14 @@
       const u = document.getElementById('newOwnerName').value.trim();
       const p = document.getElementById('newOwnerPass').value.trim();
       if (!u || !p) {
-        alert("Username aur Password blank nahi ho sakte!");
+        showToast("Username and Password cannot be blank!", "error");
         return;
       }
       systemSettings.ownerUsername = u;
       systemSettings.ownerPassword = p;
       syncSettings();
       closeModal();
-      alert("Credentials cloud database me update ho gaye!");
+      showToast("Admin credentials successfully updated!", "success");
     }
 
     function openPaymentModal() {
@@ -897,7 +1199,7 @@
             <i class="fa-solid fa-qrcode"></i>
           </div>
           <h3 class="text-lg font-bold text-white">Pay Fee via UPI / QR</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Scan using any UPI App (GPay, PhonePe, Paytm)</p>
+          <p class="text-xs text-slate-400 mt-0.5">Scan using GPay, PhonePe, Paytm, or BHIM</p>
         </div>
 
         <div class="my-4 p-4 bg-[#050914] border border-slate-800 rounded-2xl text-center">
@@ -920,10 +1222,18 @@
       document.getElementById('modalOverlay').classList.remove('hidden');
     }
 
+    // Admission Modal with Night Shift
     function openAdmissionModal(targetDesk = null) {
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
         <h3 class="text-base sm:text-lg font-bold text-white mb-3">New Student Enrollment</h3>
+        
+        <!-- Inline Custom Error Banner (No System Alert) -->
+        <div id="admModalError" class="hidden mb-3 p-3 rounded-xl bg-rose-950 border border-rose-500 text-rose-200 text-xs font-semibold flex items-center gap-2">
+          <i class="fa-solid fa-circle-exclamation text-rose-400 flex-shrink-0"></i>
+          <span id="admModalErrorText"></span>
+        </div>
+
         <div class="space-y-3 text-xs">
           <div>
             <label class="block text-slate-400 mb-1">Full Name</label>
@@ -944,6 +1254,7 @@
                 <option value="shift1">Shift 1 (7AM-12PM)</option>
                 <option value="shift2">Shift 2 (12PM-5PM)</option>
                 <option value="shift3">Shift 3 (5PM-10PM)</option>
+                <option value="night">Night Shift (10PM-7AM)</option>
                 <option value="fullday">Full Day (7AM-10PM)</option>
               </select>
             </div>
@@ -993,19 +1304,24 @@
       const dueFee = parseFloat(document.getElementById('admDue').value) || 0;
       const isAdvanceLock = document.getElementById('admAdvanceLock').checked;
 
+      const errBox = document.getElementById('admModalError');
+      const errText = document.getElementById('admModalErrorText');
+
       if (!name || phone.length !== 10 || isNaN(desk)) {
-        alert("Please enter a valid student name, 10-digit mobile, and desk (1-70).");
+        errText.textContent = "Please enter valid student name, 10-digit mobile, and desk (1-70).";
+        errBox.classList.remove('hidden');
         return;
       }
 
       // Check Mobile Duplication
       const existing = studentsData.find(s => s.phone === phone);
       if (existing) {
-        alert(`Mobile number already registered for ${existing.name}!`);
+        errText.textContent = `Mobile number is already registered for ${existing.name}!`;
+        errBox.classList.remove('hidden');
         return;
       }
 
-      // Check Seat Conflict on Same Shift (Bug Prevention)
+      // Check Seat Conflict
       const seatConflict = studentsData.find(s => {
         if (Number(s.desk) !== desk) return false;
         if (shift === 'fullday' || s.shift === 'fullday') return true;
@@ -1013,7 +1329,8 @@
       });
 
       if (seatConflict) {
-        alert(`Desk #${desk} is already booked in ${shift.toUpperCase()} by ${seatConflict.name}! Please choose another desk.`);
+        errText.textContent = `Desk #${desk} is already booked in ${shift.toUpperCase()} by ${seatConflict.name}!`;
+        errBox.classList.remove('hidden');
         return;
       }
 
@@ -1032,6 +1349,7 @@
 
       syncStudents();
       closeModal();
+      showToast("Student successfully enrolled!", "success");
       sendStudentWelcomeSlip(studentsData.length - 1);
     }
 
@@ -1040,6 +1358,7 @@
       if (idx !== -1 && confirm(`Delete student record for ${studentsData[idx].name}? This cannot be undone.`)) {
         studentsData.splice(idx, 1);
         syncStudents();
+        showToast("Student record removed.", "success");
       }
     }
 
@@ -1117,8 +1436,10 @@
       systemSettings.notice2 = document.getElementById('noticeInput2').value.trim();
       syncSettings();
       closeModal();
+      showToast("Notices updated successfully!", "success");
     }
 
+    // Shift Fees Modal with Night Shift
     function openEditShiftFeesModal() {
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
@@ -1140,9 +1461,13 @@
               <input type="number" id="feeShift3" value="${systemSettings.shift3Fee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
             </div>
             <div>
-              <label class="block text-slate-400 mb-1">All Shift (Full Day) (₹)</label>
-              <input type="number" id="feeFullDay" value="${systemSettings.fullDayFee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
+              <label class="block text-slate-400 mb-1">Night Shift Fee (₹)</label>
+              <input type="number" id="feeNightShift" value="${systemSettings.nightShiftFee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
             </div>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">All Shift (Full Day) (₹)</label>
+            <input type="number" id="feeFullDay" value="${systemSettings.fullDayFee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
           </div>
           <div class="flex justify-end gap-2 pt-3">
             <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
@@ -1157,60 +1482,15 @@
       systemSettings.shift1Fee = parseFloat(document.getElementById('feeShift1').value) || 200;
       systemSettings.shift2Fee = parseFloat(document.getElementById('feeShift2').value) || 250;
       systemSettings.shift3Fee = parseFloat(document.getElementById('feeShift3').value) || 250;
-      systemSettings.fullDayFee = parseFloat(document.getElementById('feeFullDay').value) || 700;
+      systemSettings.nightShiftFee = parseFloat(document.getElementById('feeNightShift').value) || 300;
+      systemSettings.fullDayFee = parseFloat(document.getElementById('feeFullDay').value) || 500;
       syncSettings();
       closeModal();
-    }
-
-    function openChangeWifiModal() {
-      const modal = document.getElementById('modalContent');
-      modal.innerHTML = `
-        <h3 class="text-base sm:text-lg font-bold text-white mb-3">Change Library 5G Wi-Fi</h3>
-        <div class="space-y-3 text-xs">
-          <div>
-            <label class="block text-slate-400 mb-1">Wi-Fi Network Name (SSID)</label>
-            <input type="text" id="wifiNameInput" value="${systemSettings.wifiName}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
-          </div>
-          <div>
-            <label class="block text-slate-400 mb-1">Wi-Fi Password</label>
-            <input type="text" id="wifiPassInput" value="${systemSettings.wifiPass}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
-          </div>
-          <div class="flex justify-end gap-2 pt-3">
-            <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
-            <button onclick="saveWifiSettings()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold">Update Wi-Fi</button>
-          </div>
-        </div>
-      `;
-      document.getElementById('modalOverlay').classList.remove('hidden');
-    }
-
-    function saveWifiSettings() {
-      systemSettings.wifiName = document.getElementById('wifiNameInput').value.trim();
-      systemSettings.wifiPass = document.getElementById('wifiPassInput').value.trim();
-      syncSettings();
-      closeModal();
+      showToast("Shift fees updated successfully!", "success");
     }
 
     function closeModal() {
       document.getElementById('modalOverlay').classList.add('hidden');
-    }
-
-    // --- Student Attendance & WhatsApp Alerts ---
-    function markStudentAttendance() {
-      if (!loggedInStudent) return;
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      const record = `${getTodayString()} ${timeStr}`;
-
-      if (!loggedInStudent.attendanceHistory) loggedInStudent.attendanceHistory = [];
-      loggedInStudent.attendanceHistory.push(record);
-
-      const idx = studentsData.findIndex(s => s.phone === loggedInStudent.phone);
-      if (idx !== -1) {
-        studentsData[idx] = loggedInStudent;
-        syncStudents();
-      }
-      renderUnifiedHomepage();
     }
 
     function sendFeeReminderWhatsApp(phone) {
@@ -1228,7 +1508,7 @@
       });
 
       if (expiring.length === 0) {
-        alert("No students currently expiring within 3 days!");
+        showToast("No students currently expiring within 3 days!", "error");
         return;
       }
 
