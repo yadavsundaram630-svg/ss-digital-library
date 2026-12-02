@@ -69,7 +69,7 @@
     </div>
   </div>
 
-  <!-- Unified Main Body Flow -->
+  <!-- Unified Main Body Container -->
   <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-6" id="appMain">
     <!-- Dynamic Content -->
   </main>
@@ -77,7 +77,7 @@
   <!-- Footer -->
   <footer class="border-t border-slate-900 bg-[#050813] py-4 px-4 text-center text-xs text-slate-500 flex flex-col sm:flex-row justify-between items-center max-w-7xl mx-auto w-full gap-2">
     <span>© SS Digital Library, Prayagraj • All Rights Reserved</span>
-    <button onclick="openFeedbackModal()" class="text-slate-400 hover:text-blue-400 underline transition text-[11px] flex items-center gap-1">
+    <button type="button" onclick="window.openFeedbackModal()" class="text-slate-400 hover:text-blue-400 underline transition text-[11px] flex items-center gap-1">
       <i class="fa-solid fa-circle-exclamation"></i> Report Bug / Website Feedback
     </button>
   </footer>
@@ -85,15 +85,15 @@
   <!-- Hidden Print Engine -->
   <div id="printableSlipContainer" class="hidden"></div>
 
-  <!-- Shared Modal -->
+  <!-- Shared Modal Container -->
   <div id="modalOverlay" class="fixed inset-0 bg-black/85 z-50 hidden flex items-center justify-center p-3 sm:p-4">
     <div id="modalContent" class="bg-[#0d1424] border border-slate-700 w-full max-w-lg rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-2xl overflow-y-auto max-h-[92vh] text-slate-200 custom-scroll">
-      <!-- Injected Content -->
+      <!-- Injected Modal Content -->
     </div>
   </div>
 
   <script>
-    // 1. Firebase Initialization
+    // 1. Firebase Initialization with Realtime Database
     const firebaseConfig = {
       apiKey: "AIzaSyBm8qhsGQi-8_zgpcNeA9uL269epXXluCQ",
       authDomain: "ss-digital-library-c3d3f.firebaseapp.com",
@@ -135,7 +135,9 @@
       nightShiftFee: 300,
       gateQrSecret: "SS_LIBRARY_PRAYAGRAJ_GATE_TOKEN_2026",
       oneSignalAppId: "",
-      notice1: "Phone calls and discussions are strictly prohibited inside the main reading room.",
+      notice1Title: "Maintain Complete Silence in Study Hall",
+      notice1: "Phone calls and discussions are strictly prohibited inside the main reading room. Please use the lobby for calls.",
+      notice2Title: "High-Speed 5G Wi-Fi Active",
       notice2: "New high-speed connection is installed. Log in through the Student Portal to access Wi-Fi password."
     };
 
@@ -270,24 +272,29 @@
       renderUnifiedHomepage();
     }
 
-    // Clean Navbar (Header Me Bhid Bilkul Khatam)
     function renderNav() {
       const nav = document.getElementById('navActionArea');
       if (currentRole === 'public') {
         nav.innerHTML = `
-          <button onclick="promptStudentLogin()" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white shadow-md shadow-blue-500/20 transition">Student Login</button>
-          <button onclick="promptOwnerLogin()" class="px-3 py-1.5 rounded-xl bg-[#131b2e] hover:bg-slate-800 text-xs font-semibold border border-slate-700/80 text-slate-200 transition">Owner Portal</button>
+          <button type="button" onclick="window.promptStudentLogin()" class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white shadow-md shadow-blue-500/20 transition">Student Login</button>
+          <button type="button" onclick="window.promptOwnerLogin()" class="px-3 py-1.5 rounded-xl bg-[#131b2e] hover:bg-slate-800 text-xs font-semibold border border-slate-700/80 text-slate-200 transition">Owner Portal</button>
         `;
       } else if (currentRole === 'owner') {
+        const activeDisturbances = disturbancesData.filter(d => d.status !== 'resolved').length;
         nav.innerHTML = `
+          ${activeDisturbances > 0 ? `
+            <button type="button" onclick="window.openDisturbancesModal()" class="px-2.5 py-1 rounded-xl bg-rose-600/30 border border-rose-500 text-rose-200 text-xs font-bold animate-pulse flex items-center gap-1.5">
+              <i class="fa-solid fa-volume-high"></i> ${activeDisturbances} Noise Alert
+            </button>
+          ` : ''}
           <span class="text-xs font-bold text-blue-400 bg-blue-500/10 border border-blue-500/20 px-2.5 py-1 rounded-lg">Owner: ${systemSettings.ownerUsername}</span>
-          <button onclick="logoutUser()" class="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold border border-rose-500/20 transition flex items-center gap-1.5">
+          <button type="button" onclick="window.logoutUser()" class="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold border border-rose-500/20 transition flex items-center gap-1.5">
             <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
           </button>
         `;
       } else if (currentRole === 'student') {
         nav.innerHTML = `
-          <button onclick="logoutUser()" class="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold border border-rose-500/20 transition flex items-center gap-1.5">
+          <button type="button" onclick="window.logoutUser()" class="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-semibold border border-rose-500/20 transition flex items-center gap-1.5">
             <i class="fa-solid fa-arrow-right-from-bracket"></i> Logout
           </button>
         `;
@@ -330,6 +337,7 @@
 
       const isPresentToday = isStudent && loggedInStudent.attendanceHistory && loggedInStudent.attendanceHistory.some(a => a.startsWith(today));
       const studentDaysLeft = isStudent ? getDaysDiff(loggedInStudent.expiryDate) : 0;
+      const activeDisturbances = disturbancesData.filter(d => d.status !== 'resolved').length;
 
       container.innerHTML = `
         <!-- Hero Section -->
@@ -364,18 +372,21 @@
                     <i class="fa-solid fa-shield-halved"></i> OWNER MASTER CONTROL PANEL
                   </span>
                   <h3 class="text-xl sm:text-2xl font-black text-white mt-1">SS Digital Library Control Dashboard</h3>
-                  <p class="text-slate-400 text-xs mt-0.5">Control seat matrix, Gate QR Poster, Pure Profit, Wi-Fi, and dues.</p>
+                  <p class="text-slate-400 text-xs mt-0.5">Control seat matrix, Notices, Gate QR Poster, Pure Profit, Wi-Fi, and dues.</p>
                 </div>
 
                 <div class="flex flex-wrap gap-2 w-full lg:w-auto">
-                  <button type="button" onclick="window.openPushNoticeModal()" class="flex-1 sm:flex-none px-3 py-2 bg-blue-600/30 hover:bg-blue-600/50 border border-blue-500/50 text-blue-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-95">
-                    <i class="fa-solid fa-bell"></i> Push Web Notice
+                  <button type="button" onclick="window.openManageNoticesModal()" class="flex-1 sm:flex-none px-3 py-2 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-95">
+                    <i class="fa-solid fa-bullhorn text-amber-400"></i> Manage Notices
                   </button>
                   <button type="button" onclick="window.openGateQrPosterModal()" class="flex-1 sm:flex-none px-3 py-2 bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/50 text-indigo-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-95">
                     <i class="fa-solid fa-qrcode"></i> Gate QR Poster
                   </button>
-                  <button type="button" onclick="window.openExpensesModal()" class="flex-1 sm:flex-none px-3 py-2 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-95">
+                  <button type="button" onclick="window.openExpensesModal()" class="flex-1 sm:flex-none px-3 py-2 bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-95">
                     <i class="fa-solid fa-calculator"></i> Expenses & Profit
+                  </button>
+                  <button type="button" onclick="window.openDisturbancesModal()" class="flex-1 sm:flex-none px-3 py-2 bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-95">
+                    <i class="fa-solid fa-bell-slash text-rose-400"></i> Noise Reports (${activeDisturbances})
                   </button>
                   <button type="button" onclick="window.openChangeWifiModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-wifi text-blue-400"></i> Change Wi-Fi
@@ -486,7 +497,7 @@
           </div>
         ` : ''}
 
-        <!-- STUDENT INTEGRATED PANEL (Buttons Now Inside Card - Header Clutter Resolved) -->
+        <!-- STUDENT INTEGRATED PANEL (Clean 4-Action Grid - Header Clutter Gone) -->
         ${isStudent ? `
           <div class="mb-8 bg-gradient-to-br from-[#0c162e] to-[#09101f] border-2 border-blue-500/40 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-2xl relative overflow-hidden">
             <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-slate-800">
@@ -505,7 +516,7 @@
               </div>
             </div>
 
-            <!-- Student Action Ribbon Placed Neatly Below Name -->
+            <!-- 4 Actions Inside Card -->
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3.5">
               <button type="button" onclick="window.printStudentIdCard('${loggedInStudent.phone}')" class="py-2.5 px-3 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/40 text-purple-200 text-xs font-bold transition flex items-center justify-center gap-2 active:scale-95">
                 <i class="fa-solid fa-id-card text-purple-400"></i> My ID Card
@@ -666,19 +677,19 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
             <div class="bg-[#080d19] border border-slate-800/80 rounded-xl p-3.5">
               <div class="flex justify-between items-center text-[10px] text-slate-500 mb-1.5">
-                <span class="text-blue-400 font-semibold uppercase">Notice</span>
+                <span class="text-blue-400 font-semibold uppercase">Notice 1</span>
                 <span>Today</span>
               </div>
-              <strong class="text-slate-200 block text-xs mb-1">Maintain Complete Silence in Study Hall</strong>
+              <strong class="text-slate-200 block text-xs mb-1">${systemSettings.notice1Title || 'Maintain Silence'}</strong>
               <p class="text-[11px] text-slate-400 leading-relaxed">${systemSettings.notice1}</p>
             </div>
 
             <div class="bg-[#080d19] border border-slate-800/80 rounded-xl p-3.5">
               <div class="flex justify-between items-center text-[10px] text-slate-500 mb-1.5">
-                <span class="text-emerald-400 font-semibold uppercase">Notice</span>
+                <span class="text-emerald-400 font-semibold uppercase">Notice 2</span>
                 <span class="flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Live</span>
               </div>
-              <strong class="text-slate-200 block text-xs mb-1">High-Speed 5G Wi-Fi Active</strong>
+              <strong class="text-slate-200 block text-xs mb-1">${systemSettings.notice2Title || 'Wi-Fi Active'}</strong>
               <p class="text-[11px] text-slate-400 leading-relaxed">${systemSettings.notice2}</p>
             </div>
           </div>
@@ -851,53 +862,172 @@
       renderUnifiedHomepage();
     }
 
-    // --- GLOBAL ACTIONS BINDING (Fix for buttons not responding) ---
-    window.openPushNoticeModal = function() {
+    // --- FEATURE 1: MANAGE NOTICES (DIRECT EDIT & LIVE UPDATE) ---
+    window.openManageNoticesModal = function() {
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
-        <div class="text-center pb-2">
-          <div class="h-11 w-11 rounded-2xl bg-blue-600/20 text-blue-400 flex items-center justify-center mx-auto text-xl mb-2.5 border border-blue-500/30">
-            <i class="fa-solid fa-bell"></i>
-          </div>
-          <h3 class="text-base sm:text-lg font-bold text-white">Broadcast Web Push Notice</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Instant popup on all students' mobile screens</p>
+        <div class="flex justify-between items-center pb-3 border-b border-slate-800">
+          <h3 class="text-base sm:text-lg font-bold text-white">Manage Library Notices</h3>
+          <span class="text-xs bg-amber-950 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-xl font-bold">Live Synced</span>
         </div>
 
         <div class="space-y-3.5 my-4 text-xs">
-          <div>
-            <label class="block text-slate-400 mb-1">Notice Heading</label>
-            <input type="text" id="pushTitleInput" value="SS Digital Library Update" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
+          <div class="p-3 bg-[#050914] border border-slate-800 rounded-xl space-y-2">
+            <span class="text-blue-400 font-bold block uppercase text-[10px]">Notice 1 (Left Box)</span>
+            <input type="text" id="n1Title" value="${systemSettings.notice1Title || ''}" placeholder="Heading (e.g. Maintain Complete Silence)" class="w-full bg-[#090e1c] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
+            <textarea id="n1Detail" rows="2" placeholder="Full message detail..." class="w-full bg-[#090e1c] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500">${systemSettings.notice1}</textarea>
           </div>
-          <div>
-            <label class="block text-slate-400 mb-1">Message Description</label>
-            <textarea id="pushMsgInput" rows="3" placeholder="Enter library announcement..." class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500"></textarea>
+
+          <div class="p-3 bg-[#050914] border border-slate-800 rounded-xl space-y-2">
+            <span class="text-emerald-400 font-bold block uppercase text-[10px]">Notice 2 (Right Box)</span>
+            <input type="text" id="n2Title" value="${systemSettings.notice2Title || ''}" placeholder="Heading (e.g. High-Speed 5G Wi-Fi Active)" class="w-full bg-[#090e1c] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
+            <textarea id="n2Detail" rows="2" placeholder="Full message detail..." class="w-full bg-[#090e1c] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500">${systemSettings.notice2}</textarea>
           </div>
         </div>
 
         <div class="flex gap-2.5 pt-2">
           <button onclick="closeModal()" class="flex-1 py-2.5 bg-slate-800 text-slate-300 rounded-xl font-bold text-xs">Cancel</button>
-          <button onclick="sendWebPushNotification()" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-xs transition">Send Notification</button>
+          <button onclick="saveLibraryNotices()" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-xs transition">Update Notices Live</button>
         </div>
       `;
       document.getElementById('modalOverlay').classList.remove('hidden');
     };
 
-    window.sendWebPushNotification = function() {
-      const title = document.getElementById('pushTitleInput').value.trim();
-      const message = document.getElementById('pushMsgInput').value.trim();
-      if (!message) {
-        showToast("Please enter notice message!", "error");
+    window.saveLibraryNotices = function() {
+      const t1 = document.getElementById('n1Title').value.trim();
+      const d1 = document.getElementById('n1Detail').value.trim();
+      const t2 = document.getElementById('n2Title').value.trim();
+      const d2 = document.getElementById('n2Detail').value.trim();
+
+      if (!d1 || !d2) {
+        showToast("Notice descriptions cannot be empty!", "error");
         return;
       }
-      settingsRef.child("latestBroadcast").set({
-        title,
-        message,
-        timestamp: new Date().toISOString()
-      });
+
+      systemSettings.notice1Title = t1;
+      systemSettings.notice1 = d1;
+      systemSettings.notice2Title = t2;
+      systemSettings.notice2 = d2;
+
+      syncSettings();
       closeModal();
-      showToast("Notice broadcasted successfully!", "success");
+      showToast("Official notice board updated and synced live!", "success");
     };
 
+    // --- FEATURE 2: REPORT NOISE / DISTURBANCE (NOW FULLY BOUND & TESTED) ---
+    window.openReportDisturbanceModal = function() {
+      if (!loggedInStudent) {
+        showToast("Please login as student first to report noise!", "error");
+        return;
+      }
+      const modal = document.getElementById('modalContent');
+      modal.innerHTML = `
+        <div class="text-center pb-2">
+          <div class="h-11 w-11 rounded-2xl bg-rose-600/20 text-rose-400 flex items-center justify-center mx-auto text-xl mb-2.5 border border-rose-500/30">
+            <i class="fa-solid fa-bell-slash"></i>
+          </div>
+          <h3 class="text-base sm:text-lg font-bold text-white">Report Noise / Disturbance</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Anonymous instant report to library owner</p>
+        </div>
+
+        <div class="space-y-3.5 my-4 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">Near Which Desk # (Optional / Estimate)</label>
+            <input type="number" id="distDeskInput" min="1" max="70" placeholder="e.g. 14 or leave blank" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Reason for Disturbance</label>
+            <select id="distTypeSelect" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
+              <option value="Phone Call Discussion">Speaking on Mobile Phone in Reading Hall</option>
+              <option value="Whispering / Gossip">Students Gossiping / Whispering</option>
+              <option value="Speaker / Audio Leak">Audio / Reel sound without Earphones</option>
+              <option value="Table / Chair Banging">Excessive Table / Chair Shaking</option>
+              <option value="Other Disruption">Other Hall Disruption</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Short Description (Optional)</label>
+            <textarea id="distDetailInput" rows="2" placeholder="Brief note for owner..." class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none"></textarea>
+          </div>
+        </div>
+
+        <div class="flex gap-2.5 pt-2">
+          <button onclick="closeModal()" class="flex-1 py-2.5 bg-slate-800 text-slate-300 rounded-xl font-bold text-xs">Cancel</button>
+          <button onclick="submitDisturbanceAlert()" class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-bold text-xs transition">Send Alert to Owner</button>
+        </div>
+      `;
+      document.getElementById('modalOverlay').classList.remove('hidden');
+    };
+
+    window.submitDisturbanceAlert = function() {
+      const nearDesk = document.getElementById('distDeskInput').value.trim() || "Unknown";
+      const type = document.getElementById('distTypeSelect').value;
+      const detail = document.getElementById('distDetailInput').value.trim();
+
+      const alertRecord = {
+        fromDesk: loggedInStudent ? loggedInStudent.desk : "Unknown",
+        nearDesk,
+        type,
+        detail,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        date: getTodayString(),
+        status: 'pending'
+      };
+
+      disturbancesData.push(alertRecord);
+      syncDisturbances();
+      closeModal();
+      showToast("Disturbance alert sent anonymously to Owner!", "success");
+    };
+
+    window.openDisturbancesModal = function() {
+      const modal = document.getElementById('modalContent');
+      const activeList = disturbancesData.filter(d => d.status !== 'resolved');
+
+      modal.innerHTML = `
+        <div class="flex justify-between items-center pb-3 border-b border-slate-800">
+          <h3 class="text-base font-bold text-white">Live Hall Disturbance Alerts</h3>
+          <span class="text-xs bg-rose-950 text-rose-300 border border-rose-500/40 px-2.5 py-1 rounded-xl font-bold">${activeList.length} Active</span>
+        </div>
+
+        <div class="my-4 space-y-2.5 max-h-[55vh] overflow-y-auto custom-scroll text-xs">
+          ${disturbancesData.length === 0 ? '<p class="text-slate-500 text-center py-6">No disturbance reports right now. Hall is peaceful!</p>' : ''}
+          ${disturbancesData.map((d, idx) => `
+            <div class="p-3 bg-[#050914] border ${d.status === 'resolved' ? 'border-slate-800 opacity-60' : 'border-rose-500/60 shadow-lg shadow-rose-950/40'} rounded-2xl space-y-1">
+              <div class="flex justify-between items-center">
+                <strong class="text-rose-400 text-xs">${d.type}</strong>
+                <span class="text-[10px] text-slate-500 font-mono">${d.time}</span>
+              </div>
+              <p class="text-slate-300 text-[11px]">Reported Near Desk: <strong class="text-white">#${d.nearDesk}</strong> (Reported by Desk #${d.fromDesk})</p>
+              ${d.detail ? `<p class="text-slate-400 bg-[#090e1c] p-2 rounded-xl text-[10px]">${d.detail}</p>` : ''}
+              <div class="flex justify-end gap-2 pt-1">
+                ${d.status !== 'resolved' ? `<button onclick="resolveDisturbance(${idx})" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-bold">Mark Quieted</button>` : `<span class="text-[10px] text-emerald-400 font-bold"><i class="fa-solid fa-check"></i> Resolved</span>`}
+                <button onclick="deleteDisturbance(${idx})" class="text-rose-400 p-1"><i class="fa-solid fa-trash text-xs"></i></button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="flex justify-end pt-2">
+          <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold text-xs">Close</button>
+        </div>
+      `;
+      document.getElementById('modalOverlay').classList.remove('hidden');
+    };
+
+    window.resolveDisturbance = function(idx) {
+      disturbancesData[idx].status = 'resolved';
+      syncDisturbances();
+      window.openDisturbancesModal();
+    };
+
+    window.deleteDisturbance = function(idx) {
+      disturbancesData.splice(idx, 1);
+      syncDisturbances();
+      window.openDisturbancesModal();
+    };
+
+    // --- GATE QR POSTER & SCANNER ---
     window.openGateQrPosterModal = function() {
       const modal = document.getElementById('modalContent');
       const gateToken = systemSettings.gateQrSecret;
@@ -943,129 +1073,6 @@
           </div>
           <p style="font-size: 13px; color: #475569; max-width: 400px; margin: auto;">Open your SS Digital Library Student Portal and click <strong>'Scan Gate QR Code'</strong>.</p>
           <p style="font-size: 11px; color: #94a3b8; margin-top: 30px;">Silent Air-Conditioned Self-Study Zone • High-Speed 5G Wi-Fi</p>
-        </div>
-      `;
-      window.print();
-    };
-
-    window.openExpensesModal = function() {
-      const modal = document.getElementById('modalContent');
-      const totalCollected = studentsData.reduce((acc, s) => acc + (Number(s.paidFee) || 0), 0);
-      const totalExpenses = expensesData.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
-      const netProfit = totalCollected - totalExpenses;
-
-      modal.innerHTML = `
-        <div class="flex justify-between items-center pb-3 border-b border-slate-800">
-          <div>
-            <h3 class="text-base font-bold text-white">Expenses & Pure Profit Calculator</h3>
-            <p class="text-[11px] text-slate-400">Track electricity, Wi-Fi, rent, and monthly savings</p>
-          </div>
-          <span class="text-xs bg-cyan-950 text-cyan-300 border border-cyan-500/40 px-2.5 py-1 rounded-xl font-bold">Pure Profit: ₹${netProfit.toLocaleString('en-IN')}</span>
-        </div>
-
-        <div class="my-4 p-3.5 bg-[#050914] border border-slate-800 rounded-2xl space-y-2.5 text-xs">
-          <strong class="text-white block text-[11px] uppercase tracking-wider">Add New Expense</strong>
-          <div class="grid grid-cols-2 gap-2.5">
-            <input type="text" id="expNameInput" placeholder="Expense Name (e.g. Electricity)" class="bg-[#090e1c] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
-            <input type="number" id="expAmountInput" placeholder="Amount (₹)" class="bg-[#090e1c] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
-          </div>
-          <div class="flex justify-end">
-            <button onclick="addExpenseRecord()" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold text-xs transition">+ Record Expense</button>
-          </div>
-        </div>
-
-        <div class="my-3 space-y-2 max-h-[35vh] overflow-y-auto custom-scroll text-xs">
-          ${expensesData.length === 0 ? '<p class="text-slate-500 text-center py-4">No expenses recorded yet.</p>' : ''}
-          ${expensesData.map((e, idx) => `
-            <div class="p-2.5 bg-[#050914] border border-slate-800/80 rounded-xl flex justify-between items-center">
-              <div>
-                <strong class="text-white block text-xs">${e.name}</strong>
-                <span class="text-[10px] text-slate-500 font-mono">${e.date}</span>
-              </div>
-              <div class="flex items-center gap-3">
-                <span class="text-rose-400 font-bold font-mono">₹${e.amount}</span>
-                <button onclick="deleteExpenseRecord(${idx})" class="text-rose-400 hover:text-rose-300 p-1"><i class="fa-solid fa-trash text-xs"></i></button>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-
-        <div class="flex justify-between items-center pt-3 border-t border-slate-800 text-xs">
-          <span class="text-slate-400">Total Spent: <strong class="text-rose-400 font-bold">₹${totalExpenses}</strong></span>
-          <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Close</button>
-        </div>
-      `;
-      document.getElementById('modalOverlay').classList.remove('hidden');
-    };
-
-    window.addExpenseRecord = function() {
-      const name = document.getElementById('expNameInput').value.trim();
-      const amount = parseFloat(document.getElementById('expAmountInput').value);
-      if (!name || isNaN(amount) || amount <= 0) {
-        showToast("Please enter valid expense title and amount!", "error");
-        return;
-      }
-      expensesData.push({ name, amount, date: getTodayString() });
-      syncExpenses();
-      window.openExpensesModal();
-      showToast("Expense recorded and profit recalculated!", "success");
-    };
-
-    window.deleteExpenseRecord = function(idx) {
-      expensesData.splice(idx, 1);
-      syncExpenses();
-      window.openExpensesModal();
-      showToast("Expense removed.", "success");
-    };
-
-    window.printStudentIdCard = function(phone) {
-      const s = studentsData.find(st => st.phone === phone);
-      if (!s) return;
-
-      const studentQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent('SS_LIB_ID_' + s.phone + '_DESK_' + s.desk)}`;
-      const printBox = document.getElementById('printableSlipContainer');
-
-      printBox.innerHTML = `
-        <div style="font-family: sans-serif; max-width: 380px; margin: 40px auto; border: 2px solid #0f172a; border-radius: 16px; overflow: hidden; background: #ffffff; color: #0f172a; box-shadow: 0 10px 25px rgba(0,0,0,0.15);">
-          <div style="background: #2563eb; color: #ffffff; padding: 16px; text-align: center;">
-            <h2 style="margin: 0; font-size: 16px; font-weight: 900; letter-spacing: 0.5px;">SS DIGITAL LIBRARY</h2>
-            <p style="margin: 3px 0 0 0; font-size: 10px; opacity: 0.9;">SILENT SELF-STUDY ZONE • PRAYAGRAJ</p>
-          </div>
-
-          <div style="padding: 20px; text-align: center;">
-            <div style="width: 70px; height: 70px; border-radius: 50%; background: #f1f5f9; border: 2px solid #cbd5e1; margin: 0 auto 10px auto; display: flex; align-items: center; justify-content: center; font-size: 28px; color: #64748b; font-weight: bold; line-height: 70px;">
-              ${s.name.charAt(0).toUpperCase()}
-            </div>
-            <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: #0f172a;">${s.name}</h3>
-            <p style="margin: 2px 0 12px 0; font-size: 11px; color: #64748b; font-family: monospace;">+91 ${s.phone}</p>
-
-            <table style="width: 100%; font-size: 11px; border-collapse: collapse; text-align: left; margin-bottom: 15px; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
-              <tr>
-                <td style="padding: 6px 0; color: #64748b;">Allotted Desk:</td>
-                <td style="padding: 6px 0; font-weight: 900; color: #2563eb; text-align: right;">DESK #${s.desk}</td>
-              </tr>
-              <tr>
-                <td style="padding: 6px 0; color: #64748b;">Study Shift:</td>
-                <td style="padding: 6px 0; font-weight: bold; text-align: right; text-transform: uppercase;">${s.shift}</td>
-              </tr>
-              <tr>
-                <td style="padding: 6px 0; color: #64748b;">Valid Upto:</td>
-                <td style="padding: 6px 0; font-weight: bold; color: #b45309; text-align: right;">${s.expiryDate}</td>
-              </tr>
-            </table>
-
-            <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 10px;">
-              <img src="${studentQrUrl}" style="width: 65px; height: 65px;" alt="QR Code">
-              <div style="text-align: right;">
-                <p style="margin: 0; font-size: 9px; color: #94a3b8;">Card Verification</p>
-                <p style="margin: 3px 0 0 0; font-size: 10px; font-weight: bold; color: #059669;">STUDENT ACTIVE</p>
-              </div>
-            </div>
-          </div>
-
-          <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 8px; text-align: center; font-size: 8px; color: #94a3b8;">
-            Prayagraj, Uttar Pradesh • Student Identity Document
-          </div>
         </div>
       `;
       window.print();
@@ -1149,113 +1156,132 @@
       }
     };
 
-    window.openReportDisturbanceModal = function() {
-      if (!loggedInStudent) return;
+    // --- EXPENSES & PURE PROFIT TRACKER ---
+    window.openExpensesModal = function() {
       const modal = document.getElementById('modalContent');
-      modal.innerHTML = `
-        <div class="text-center pb-2">
-          <div class="h-11 w-11 rounded-2xl bg-rose-600/20 text-rose-400 flex items-center justify-center mx-auto text-xl mb-2.5 border border-rose-500/30">
-            <i class="fa-solid fa-bell-slash"></i>
-          </div>
-          <h3 class="text-base sm:text-lg font-bold text-white">Report Noise / Disturbance</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Anonymous report to owner to stop disturbance in hall</p>
-        </div>
+      const totalCollected = studentsData.reduce((acc, s) => acc + (Number(s.paidFee) || 0), 0);
+      const totalExpenses = expensesData.reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+      const netProfit = totalCollected - totalExpenses;
 
-        <div class="space-y-3.5 my-4 text-xs">
-          <div>
-            <label class="block text-slate-400 mb-1">Near Which Desk # (Optional)</label>
-            <input type="number" id="distDeskInput" min="1" max="70" placeholder="e.g. 15 or leave blank" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
-          </div>
-          <div>
-            <label class="block text-slate-400 mb-1">Type of Disturbance</label>
-            <select id="distTypeSelect" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
-              <option value="Phone Call Discussion">Speaking on Mobile Phone inside Hall</option>
-              <option value="Group Gossiping">Students Whisper / Gossip</option>
-              <option value="Audio without Earphones">Phone Audio / Reel sound without Earphones</option>
-              <option value="Chair / Table Noise">Excessive Table/Chair banging</option>
-              <option value="Other Disruption">Other Hall Disruption</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-slate-400 mb-1">Extra Details (Optional)</label>
-            <textarea id="distDetailInput" rows="2" placeholder="Brief detail..." class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none"></textarea>
-          </div>
-        </div>
-
-        <div class="flex gap-2.5 pt-2">
-          <button onclick="closeModal()" class="flex-1 py-2.5 bg-slate-800 text-slate-300 rounded-xl font-bold text-xs">Cancel</button>
-          <button onclick="submitDisturbanceAlert()" class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl font-bold text-xs transition">Send Alert to Owner</button>
-        </div>
-      `;
-      document.getElementById('modalOverlay').classList.remove('hidden');
-    };
-
-    window.submitDisturbanceAlert = function() {
-      const reportedNearDesk = document.getElementById('distDeskInput').value.trim() || "Unknown";
-      const type = document.getElementById('distTypeSelect').value;
-      const detail = document.getElementById('distDetailInput').value.trim();
-
-      const alertRecord = {
-        fromDesk: loggedInStudent.desk,
-        nearDesk: reportedNearDesk,
-        type,
-        detail,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        date: getTodayString(),
-        status: 'pending'
-      };
-
-      disturbancesData.push(alertRecord);
-      syncDisturbances();
-      closeModal();
-      showToast("Disturbance alert sent anonymously to management!", "success");
-    };
-
-    window.openDisturbancesModal = function() {
-      const modal = document.getElementById('modalContent');
       modal.innerHTML = `
         <div class="flex justify-between items-center pb-3 border-b border-slate-800">
-          <h3 class="text-base font-bold text-white">Live Hall Disturbance Alerts</h3>
-          <span class="text-xs bg-rose-950 text-rose-300 border border-rose-500/40 px-2.5 py-1 rounded-xl font-bold">${disturbancesData.filter(d => d.status !== 'resolved').length} Active</span>
+          <div>
+            <h3 class="text-base font-bold text-white">Expenses & Pure Profit Calculator</h3>
+            <p class="text-[11px] text-slate-400">Track electricity, Wi-Fi, rent, and monthly savings</p>
+          </div>
+          <span class="text-xs bg-cyan-950 text-cyan-300 border border-cyan-500/40 px-2.5 py-1 rounded-xl font-bold">Pure Profit: ₹${netProfit.toLocaleString('en-IN')}</span>
         </div>
 
-        <div class="my-4 space-y-2.5 max-h-[55vh] overflow-y-auto custom-scroll text-xs">
-          ${disturbancesData.length === 0 ? '<p class="text-slate-500 text-center py-6">No disturbance reports right now. Hall is quiet!</p>' : ''}
-          ${disturbancesData.map((d, idx) => `
-            <div class="p-3 bg-[#050914] border ${d.status === 'resolved' ? 'border-slate-800' : 'border-rose-500/50'} rounded-2xl space-y-1">
-              <div class="flex justify-between items-center">
-                <strong class="text-rose-400 text-xs">${d.type}</strong>
-                <span class="text-[10px] text-slate-500 font-mono">${d.time}</span>
+        <div class="my-4 p-3.5 bg-[#050914] border border-slate-800 rounded-2xl space-y-2.5 text-xs">
+          <strong class="text-white block text-[11px] uppercase tracking-wider">Add New Expense</strong>
+          <div class="grid grid-cols-2 gap-2.5">
+            <input type="text" id="expNameInput" placeholder="Expense Name (e.g. Electricity)" class="bg-[#090e1c] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
+            <input type="number" id="expAmountInput" placeholder="Amount (₹)" class="bg-[#090e1c] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
+          </div>
+          <div class="flex justify-end">
+            <button onclick="addExpenseRecord()" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold text-xs transition">+ Record Expense</button>
+          </div>
+        </div>
+
+        <div class="my-3 space-y-2 max-h-[35vh] overflow-y-auto custom-scroll text-xs">
+          ${expensesData.length === 0 ? '<p class="text-slate-500 text-center py-4">No expenses recorded yet.</p>' : ''}
+          ${expensesData.map((e, idx) => `
+            <div class="p-2.5 bg-[#050914] border border-slate-800/80 rounded-xl flex justify-between items-center">
+              <div>
+                <strong class="text-white block text-xs">${e.name}</strong>
+                <span class="text-[10px] text-slate-500 font-mono">${e.date}</span>
               </div>
-              <p class="text-slate-300 text-[11px]">Reported Near Desk: <strong class="text-white">#${d.nearDesk}</strong> (Sent by Desk #${d.fromDesk})</p>
-              ${d.detail ? `<p class="text-slate-400 bg-[#090e1c] p-2 rounded-xl text-[10px]">${d.detail}</p>` : ''}
-              <div class="flex justify-end gap-2 pt-1">
-                ${d.status !== 'resolved' ? `<button onclick="resolveDisturbance(${idx})" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[10px] font-bold">Mark Quieted</button>` : `<span class="text-[10px] text-emerald-400">Resolved</span>`}
-                <button onclick="deleteDisturbance(${idx})" class="text-rose-400 p-1"><i class="fa-solid fa-trash text-xs"></i></button>
+              <div class="flex items-center gap-3">
+                <span class="text-rose-400 font-bold font-mono">₹${e.amount}</span>
+                <button onclick="deleteExpenseRecord(${idx})" class="text-rose-400 hover:text-rose-300 p-1"><i class="fa-solid fa-trash text-xs"></i></button>
               </div>
             </div>
           `).join('')}
         </div>
 
-        <div class="flex justify-end pt-2">
-          <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold text-xs">Close</button>
+        <div class="flex justify-between items-center pt-3 border-t border-slate-800 text-xs">
+          <span class="text-slate-400">Total Spent: <strong class="text-rose-400 font-bold">₹${totalExpenses}</strong></span>
+          <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Close</button>
         </div>
       `;
       document.getElementById('modalOverlay').classList.remove('hidden');
     };
 
-    window.resolveDisturbance = function(idx) {
-      disturbancesData[idx].status = 'resolved';
-      syncDisturbances();
-      window.openDisturbancesModal();
+    window.addExpenseRecord = function() {
+      const name = document.getElementById('expNameInput').value.trim();
+      const amount = parseFloat(document.getElementById('expAmountInput').value);
+      if (!name || isNaN(amount) || amount <= 0) {
+        showToast("Please enter valid expense title and amount!", "error");
+        return;
+      }
+      expensesData.push({ name, amount, date: getTodayString() });
+      syncExpenses();
+      window.openExpensesModal();
+      showToast("Expense recorded and profit recalculated!", "success");
     };
 
-    window.deleteDisturbance = function(idx) {
-      disturbancesData.splice(idx, 1);
-      syncDisturbances();
-      window.openDisturbancesModal();
+    window.deleteExpenseRecord = function(idx) {
+      expensesData.splice(idx, 1);
+      syncExpenses();
+      window.openExpensesModal();
+      showToast("Expense removed.", "success");
     };
 
+    // --- ID CARD GENERATOR ---
+    window.printStudentIdCard = function(phone) {
+      const s = studentsData.find(st => st.phone === phone);
+      if (!s) return;
+
+      const studentQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent('SS_LIB_ID_' + s.phone + '_DESK_' + s.desk)}`;
+      const printBox = document.getElementById('printableSlipContainer');
+
+      printBox.innerHTML = `
+        <div style="font-family: sans-serif; max-width: 380px; margin: 40px auto; border: 2px solid #0f172a; border-radius: 16px; overflow: hidden; background: #ffffff; color: #0f172a; box-shadow: 0 10px 25px rgba(0,0,0,0.15);">
+          <div style="background: #2563eb; color: #ffffff; padding: 16px; text-align: center;">
+            <h2 style="margin: 0; font-size: 16px; font-weight: 900; letter-spacing: 0.5px;">SS DIGITAL LIBRARY</h2>
+            <p style="margin: 3px 0 0 0; font-size: 10px; opacity: 0.9;">SILENT SELF-STUDY ZONE • PRAYAGRAJ</p>
+          </div>
+
+          <div style="padding: 20px; text-align: center;">
+            <div style="width: 70px; height: 70px; border-radius: 50%; background: #f1f5f9; border: 2px solid #cbd5e1; margin: 0 auto 10px auto; display: flex; align-items: center; justify-content: center; font-size: 28px; color: #64748b; font-weight: bold; line-height: 70px;">
+              ${s.name.charAt(0).toUpperCase()}
+            </div>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: #0f172a;">${s.name}</h3>
+            <p style="margin: 2px 0 12px 0; font-size: 11px; color: #64748b; font-family: monospace;">+91 ${s.phone}</p>
+
+            <table style="width: 100%; font-size: 11px; border-collapse: collapse; text-align: left; margin-bottom: 15px; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
+              <tr>
+                <td style="padding: 6px 0; color: #64748b;">Allotted Desk:</td>
+                <td style="padding: 6px 0; font-weight: 900; color: #2563eb; text-align: right;">DESK #${s.desk}</td>
+              </tr>
+              <tr>
+                <td style="padding: 6px 0; color: #64748b;">Study Shift:</td>
+                <td style="padding: 6px 0; font-weight: bold; text-align: right; text-transform: uppercase;">${s.shift}</td>
+              </tr>
+              <tr>
+                <td style="padding: 6px 0; color: #64748b;">Valid Upto:</td>
+                <td style="padding: 6px 0; font-weight: bold; color: #b45309; text-align: right;">${s.expiryDate}</td>
+              </tr>
+            </table>
+
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 0 10px;">
+              <img src="${studentQrUrl}" style="width: 65px; height: 65px;" alt="QR Code">
+              <div style="text-align: right;">
+                <p style="margin: 0; font-size: 9px; color: #94a3b8;">Card Verification</p>
+                <p style="margin: 3px 0 0 0; font-size: 10px; font-weight: bold; color: #059669;">STUDENT ACTIVE</p>
+              </div>
+            </div>
+          </div>
+
+          <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 8px; text-align: center; font-size: 8px; color: #94a3b8;">
+            Prayagraj, Uttar Pradesh • Student Identity Document
+          </div>
+        </div>
+      `;
+      window.print();
+    };
+
+    // --- OTHER MODALS ---
     window.openPaymentModal = function() {
       const modal = document.getElementById('modalContent');
       const due = loggedInStudent ? loggedInStudent.dueFee : 0;
@@ -1420,8 +1446,8 @@
     window.openOwnerSettingsModal = function() {
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
-        <h3 class="text-base sm:text-lg font-bold text-white mb-3">Owner Settings & OneSignal Push</h3>
-        <p class="text-xs text-slate-400 mb-4">Set credentials and your OneSignal App ID for mobile push notifications.</p>
+        <h3 class="text-base sm:text-lg font-bold text-white mb-3">Owner Settings</h3>
+        <p class="text-xs text-slate-400 mb-4">Set credentials for future logins.</p>
         <div class="space-y-3.5 text-xs">
           <div>
             <label class="block text-slate-400 mb-1">Owner Username</label>
@@ -1430,10 +1456,6 @@
           <div>
             <label class="block text-slate-400 mb-1">Owner Password</label>
             <input type="text" id="newOwnerPass" value="${systemSettings.ownerPassword}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
-          </div>
-          <div>
-            <label class="block text-slate-400 mb-1">OneSignal Web Push App ID</label>
-            <input type="text" id="oneSignalAppIdInput" value="${systemSettings.oneSignalAppId || ''}" placeholder="Paste OneSignal App ID here" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
           </div>
           <div class="flex justify-end gap-2 pt-3">
             <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
@@ -1447,7 +1469,6 @@
     window.saveOwnerCredentials = function() {
       const u = document.getElementById('newOwnerName').value.trim();
       const p = document.getElementById('newOwnerPass').value.trim();
-      const osId = document.getElementById('oneSignalAppIdInput').value.trim();
 
       if (!u || !p) {
         showToast("Username and Password cannot be blank!", "error");
@@ -1455,7 +1476,6 @@
       }
       systemSettings.ownerUsername = u;
       systemSettings.ownerPassword = p;
-      systemSettings.oneSignalAppId = osId;
       syncSettings();
       closeModal();
       showToast("Settings successfully saved and synced!", "success");
@@ -1802,6 +1822,70 @@
       }
     };
 
+    window.openFeedbackModal = function() {
+      const modal = document.getElementById('modalContent');
+      modal.innerHTML = `
+        <div class="text-center pb-2">
+          <div class="h-11 w-11 rounded-2xl bg-blue-600/20 text-blue-400 flex items-center justify-center mx-auto text-xl mb-2.5 border border-blue-500/30">
+            <i class="fa-solid fa-bug"></i>
+          </div>
+          <h3 class="text-base sm:text-lg font-bold text-white">Report Website Error / Feedback</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Help improve SS Digital Library system</p>
+        </div>
+
+        <div class="space-y-3.5 my-4 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">Your Name / Contact (Optional)</label>
+            <input type="text" id="fbContact" placeholder="Name or Phone" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-blue-500">
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Describe Bug or Improvement Idea</label>
+            <textarea id="fbMessage" rows="4" placeholder="Detail any glitch or suggestion for SS Digital Library portal..." class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500"></textarea>
+          </div>
+        </div>
+
+        <div class="flex gap-2.5 pt-2">
+          <button onclick="closeModal()" class="flex-1 py-2.5 bg-slate-800 text-slate-300 rounded-xl font-bold text-xs">Cancel</button>
+          <button onclick="submitFeedbackForm()" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-xs transition">Send Feedback</button>
+        </div>
+      `;
+      document.getElementById('modalOverlay').classList.remove('hidden');
+    };
+
+    window.submitFeedbackForm = function() {
+      const contact = document.getElementById('fbContact').value.trim() || "Anonymous";
+      const message = document.getElementById('fbMessage').value.trim();
+
+      if (!message) {
+        showToast("Please enter your message or bug report!", "error");
+        return;
+      }
+
+      feedbackRef.push({
+        contact,
+        message,
+        timestamp: new Date().toISOString(),
+        date: getTodayString()
+      });
+
+      try {
+        const decodedTarget = atob(_DEV_NOTIF_ENCODED);
+        fetch(`https://formsubmit.co/ajax/${decodedTarget}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({
+            Subject: "SS Digital Library - Website Bug / Feedback Report",
+            Reporter: contact,
+            Message: message,
+            Date: getTodayString()
+          })
+        }).catch(() => {});
+      } catch(e) {}
+
+      closeModal();
+      showToast("Thank you! Your feedback has been secretly sent to the technical team.", "success");
+    };
+
     window.togglePasswordVisibility = function(inputId, iconId) {
       const input = document.getElementById(inputId);
       const icon = document.getElementById(iconId);
@@ -1875,6 +1959,13 @@
       `;
       window.print();
     };
+
+    // Auto-remove late injected Netlify badges
+    const badgeObserver = new MutationObserver(() => {
+      const netlifyBadges = document.querySelectorAll('[class*="netlify"], [id*="netlify"], div[data-netlify-deploy-id]');
+      netlifyBadges.forEach(el => el.remove());
+    });
+    badgeObserver.observe(document.body, { childList: true, subtree: true });
 
     window.onload = () => {
       restoreSession();
