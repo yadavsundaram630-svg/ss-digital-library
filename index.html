@@ -134,6 +134,31 @@
       fullDayFee: 500,
       nightShiftFee: 300,
       nightShiftTag: "Coming Soon",
+      ownerWhatsapp: "",
+      feeReminderTemplate: `*Namaste {name} ji,*
+Reminder from *SS Digital Library, Prayagraj*:
+
+* Desk: #{desk}
+* Shift: {shift}
+* Validity End Date: {expiryDate} ({daysLeft})
+* Pending Due Amount: ₹{dueFee}
+* UPI for Online Payment: {upi}
+
+Please renew your seat reservation on time to avoid desk cancellation.
+
+Thank you!`,
+      welcomeMsgTemplate: `*Namaste {name} ji,*
+Welcome to *SS Digital Library, Prayagraj*!
+
+Your Desk Admission Details:
+* Desk: #{desk}
+* Shift: {shift}
+* Validity Till: {expiryDate}
+* Fees Paid: ₹{paidFee}
+* Due Fees: ₹{dueFee}
+* 5G Wi-Fi: {wifiName}
+
+Login to the portal to mark attendance daily. Happy studying!`,
       gateQrSecret: "SS_LIBRARY_PRAYAGRAJ_GATE_TOKEN_2026",
       oneSignalAppId: "",
       notice1Title: "Maintain Complete Silence in Study Hall",
@@ -1460,18 +1485,35 @@
     window.openOwnerSettingsModal = function() {
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
-        <h3 class="text-base sm:text-lg font-bold text-white mb-3">Owner Settings</h3>
-        <p class="text-xs text-slate-400 mb-4">Set credentials for future logins.</p>
+        <h3 class="text-base sm:text-lg font-bold text-white mb-1">Owner Settings & WhatsApp Templates</h3>
+        <p class="text-xs text-slate-400 mb-4">Update login credentials, WhatsApp number, and auto-messages.</p>
         <div class="space-y-3.5 text-xs">
-          <div>
-            <label class="block text-slate-400 mb-1">Owner Username</label>
-            <input type="text" id="newOwnerName" value="${systemSettings.ownerUsername}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-400 mb-1">Owner Username</label>
+              <input type="text" id="newOwnerName" value="${escapeHtml(systemSettings.ownerUsername)}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Owner Password</label>
+              <input type="text" id="newOwnerPass" value="${escapeHtml(systemSettings.ownerPassword)}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
+            </div>
           </div>
           <div>
-            <label class="block text-slate-400 mb-1">Owner Password</label>
-            <input type="text" id="newOwnerPass" value="${systemSettings.ownerPassword}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
+            <label class="block text-slate-400 mb-1">Library WhatsApp Number (10 Digits, Optional)</label>
+            <input type="tel" id="ownerWhatsappInput" maxlength="10" value="${escapeHtml(systemSettings.ownerWhatsapp || '')}" placeholder="e.g. 9876543210" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
           </div>
-          <div class="flex justify-end gap-2 pt-3">
+          <div>
+            <label class="block text-slate-400 mb-1">Fee Reminder WhatsApp Message</label>
+            <textarea id="feeReminderMsgInput" rows="5" class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500 font-mono text-[11px]">${escapeHtml(systemSettings.feeReminderTemplate || '')}</textarea>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Admission Time Welcome WhatsApp Message</label>
+            <textarea id="welcomeMsgInput" rows="5" class="w-full bg-[#050914] border border-slate-700 rounded-xl p-2.5 text-white outline-none focus:border-blue-500 font-mono text-[11px]">${escapeHtml(systemSettings.welcomeMsgTemplate || '')}</textarea>
+          </div>
+          <p class="text-[10px] text-slate-500 leading-relaxed">
+            Available tags: <code class="text-blue-400">{name}</code>, <code class="text-blue-400">{desk}</code>, <code class="text-blue-400">{shift}</code>, <code class="text-blue-400">{expiryDate}</code>, <code class="text-blue-400">{daysLeft}</code>, <code class="text-blue-400">{paidFee}</code>, <code class="text-blue-400">{dueFee}</code>, <code class="text-blue-400">{upi}</code>, <code class="text-blue-400">{wifiName}</code>, <code class="text-blue-400">{whatsapp}</code>
+          </p>
+          <div class="flex justify-end gap-2 pt-2">
             <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
             <button onclick="saveOwnerCredentials()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold">Save Settings</button>
           </div>
@@ -1483,6 +1525,9 @@
     window.saveOwnerCredentials = function() {
       const u = document.getElementById('newOwnerName').value.trim();
       const p = document.getElementById('newOwnerPass').value.trim();
+      const wa = document.getElementById('ownerWhatsappInput').value.trim();
+      const feeMsg = document.getElementById('feeReminderMsgInput').value.trim();
+      const welMsg = document.getElementById('welcomeMsgInput').value.trim();
 
       if (!u || !p) {
         showToast("Username and Password cannot be blank!", "error");
@@ -1490,9 +1535,13 @@
       }
       systemSettings.ownerUsername = u;
       systemSettings.ownerPassword = p;
+      systemSettings.ownerWhatsapp = wa;
+      if (feeMsg) systemSettings.feeReminderTemplate = feeMsg;
+      if (welMsg) systemSettings.welcomeMsgTemplate = welMsg;
       syncSettings();
       closeModal();
-      showToast("Settings successfully saved and synced!", "success");
+      renderUnifiedHomepage();
+      showToast("Settings & WhatsApp templates saved and synced!", "success");
     };
 
     window.openEditShiftFeesModal = function() {
@@ -1925,11 +1974,33 @@
       document.getElementById('modalOverlay').classList.add('hidden');
     };
 
+    function formatWhatsappTemplate(templateStr, s) {
+      const daysLeft = getDaysDiff(s.expiryDate);
+      const daysText = daysLeft >= 0 ? daysLeft + ' days remaining' : 'Expired';
+      const waContact = systemSettings.ownerWhatsapp ? '+91 ' + systemSettings.ownerWhatsapp : '';
+      const hasWaTag = templateStr.includes('{whatsapp}');
+      let msg = templateStr
+        .replace(/\{name\}/g, s.name || '')
+        .replace(/\{desk\}/g, s.desk || '')
+        .replace(/\{shift\}/g, (s.shift || '').toUpperCase())
+        .replace(/\{expiryDate\}/g, s.expiryDate || '')
+        .replace(/\{daysLeft\}/g, daysText)
+        .replace(/\{paidFee\}/g, s.paidFee ?? 0)
+        .replace(/\{dueFee\}/g, s.dueFee ?? 0)
+        .replace(/\{upi\}/g, systemSettings.ownerUpi || '')
+        .replace(/\{wifiName\}/g, systemSettings.wifiName || '')
+        .replace(/\{whatsapp\}/g, waContact);
+      if (waContact && !hasWaTag) {
+        msg += `\n* Library WhatsApp: ${waContact}`;
+      }
+      return msg;
+    }
+
     window.sendFeeReminderWhatsApp = function(phone) {
       const s = studentsData.find(st => st.phone === phone);
       if (!s) return;
-      const daysLeft = getDaysDiff(s.expiryDate);
-      const msg = `*Namaste ${s.name} ji,*\nReminder from *SS Digital Library, Prayagraj*:\n\n* Desk: #${s.desk}\n* Shift: ${s.shift.toUpperCase()}\n* Validity End Date: ${s.expiryDate} (${daysLeft >= 0 ? daysLeft + ' days remaining' : 'Expired'})\n* Pending Due Amount: ₹${s.dueFee}\n* UPI for Online Payment: ${systemSettings.ownerUpi}\n\nPlease renew your seat reservation on time to avoid desk cancellation.\n\nThank you!`;
+      const tpl = systemSettings.feeReminderTemplate || `*Namaste {name} ji,*\nReminder from *SS Digital Library, Prayagraj*:\n\n* Desk: #{desk}\n* Shift: {shift}\n* Validity End Date: {expiryDate} ({daysLeft})\n* Pending Due Amount: ₹{dueFee}\n* UPI for Online Payment: {upi}\n\nPlease renew your seat reservation on time to avoid desk cancellation.\n\nThank you!`;
+      const msg = formatWhatsappTemplate(tpl, s);
       window.open(`https://api.whatsapp.com/send?phone=91${s.phone}&text=${encodeURIComponent(msg)}`, '_blank');
     };
 
@@ -1950,7 +2021,9 @@
 
     window.sendStudentWelcomeSlip = function(idx) {
       const s = studentsData[idx];
-      const msg = `*Namaste ${s.name} ji,*\nWelcome to *SS Digital Library, Prayagraj*!\n\nYour Desk Admission Details:\n* Desk: #${s.desk}\n* Shift: ${s.shift.toUpperCase()}\n* Validity Till: ${s.expiryDate}\n* Fees Paid: ₹${s.paidFee}\n* Due Fees: ₹${s.dueFee}\n* 5G Wi-Fi: ${systemSettings.wifiName}\n\nLogin to the portal to mark attendance daily. Happy studying!`;
+      if (!s) return;
+      const tpl = systemSettings.welcomeMsgTemplate || `*Namaste {name} ji,*\nWelcome to *SS Digital Library, Prayagraj*!\n\nYour Desk Admission Details:\n* Desk: #{desk}\n* Shift: {shift}\n* Validity Till: {expiryDate}\n* Fees Paid: ₹{paidFee}\n* Due Fees: ₹{dueFee}\n* 5G Wi-Fi: {wifiName}\n\nLogin to the portal to mark attendance daily. Happy studying!`;
+      const msg = formatWhatsappTemplate(tpl, s);
       window.open(`https://api.whatsapp.com/send?phone=91${s.phone}&text=${encodeURIComponent(msg)}`, '_blank');
     };
 
