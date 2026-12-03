@@ -133,6 +133,7 @@
       shift3Fee: 250,
       fullDayFee: 500,
       nightShiftFee: 300,
+      nightShiftTag: "Coming Soon",
       gateQrSecret: "SS_LIBRARY_PRAYAGRAJ_GATE_TOKEN_2026",
       oneSignalAppId: "",
       notice1Title: "Maintain Complete Silence in Study Hall",
@@ -152,6 +153,14 @@
     let isStudentPanelCollapsed = false;
 
     const _DEV_NOTIF_ENCODED = "a3VtYXJzdW5kYXJhbXlhZGF2NjMwQGdtYWlsLmNvbQ==";
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
 
     function getTodayString() {
       const d = new Date();
@@ -338,6 +347,7 @@
       const isPresentToday = isStudent && loggedInStudent.attendanceHistory && loggedInStudent.attendanceHistory.some(a => a.startsWith(today));
       const studentDaysLeft = isStudent ? getDaysDiff(loggedInStudent.expiryDate) : 0;
       const activeDisturbances = disturbancesData.filter(d => d.status !== 'resolved').length;
+      const nightTag = (systemSettings.nightShiftTag || '').trim();
 
       container.innerHTML = `
         <!-- Hero Section -->
@@ -398,7 +408,7 @@
                     <i class="fa-solid fa-key text-cyan-400"></i> User/Pass
                   </button>
                   <button type="button" onclick="window.openEditShiftFeesModal()" class="flex-1 sm:flex-none px-3 py-2 bg-[#131b2e] hover:bg-slate-800 border border-slate-700/80 text-slate-200 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-pen-to-square text-emerald-400"></i> Edit Fees
+                    <i class="fa-solid fa-pen-to-square text-emerald-400"></i> Edit Fees & Tag
                   </button>
                   <button type="button" onclick="window.openAdmissionModal()" class="w-full sm:w-auto px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition shadow-lg shadow-blue-600/25 flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-user-plus"></i> New Admission
@@ -422,7 +432,7 @@
               </div>
 
               <div class="bg-[#0b1222] border border-slate-800/80 p-4 sm:p-5 rounded-2xl">
-                <span class="text-cyan-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">NET PURE PROFIT (BACHAT)</span>
+                <span class="text-cyan-400 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider block">NET PURE PROFIT</span>
                 <p class="text-2xl sm:text-3xl font-black text-cyan-300 mt-1.5">₹${netPureProfit.toLocaleString('en-IN')}</p>
                 <span class="text-[10px] text-slate-500 mt-1 block">After ₹${totalExpenses} Expenses</span>
               </div>
@@ -632,9 +642,12 @@
               </div>
 
               <div class="bg-[#0b1222] border border-purple-500/30 rounded-2xl p-4 relative overflow-hidden group hover:border-purple-500/60 transition">
-                <div class="flex justify-between items-start mb-2">
-                  <span class="text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded-md uppercase">NIGHT SHIFT</span>
-                  <i class="fa-solid fa-cloud-moon text-purple-400 text-xs"></i>
+                <div class="flex justify-between items-start gap-1.5 mb-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[10px] font-bold bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded-md uppercase">NIGHT SHIFT</span>
+                    ${nightTag ? `<span class="text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full uppercase tracking-wide">${escapeHtml(nightTag)}</span>` : ''}
+                  </div>
+                  <i class="fa-solid fa-cloud-moon text-purple-400 text-xs flex-shrink-0"></i>
                 </div>
                 <p class="text-xs font-semibold text-slate-300 mt-1">10:00 PM – 07:00 AM</p>
                 <div class="mt-3 flex items-baseline gap-1">
@@ -707,7 +720,7 @@
               <button onclick="setShift('shift1')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition ${selectedShift === 'shift1' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 1 (7AM-12PM)</button>
               <button onclick="setShift('shift2')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition ${selectedShift === 'shift2' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 2 (12PM-5PM)</button>
               <button onclick="setShift('shift3')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition ${selectedShift === 'shift3' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Shift 3 (5PM-10PM)</button>
-              <button onclick="setShift('night')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition ${selectedShift === 'night' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Night (10PM-7AM)</button>
+              <button onclick="setShift('night')" class="flex-1 sm:flex-none px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition ${selectedShift === 'night' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">Night (10PM-7AM)${nightTag ? ` <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">${escapeHtml(nightTag)}</span>` : ''}</button>
               <button onclick="setShift('fullday')" class="w-full sm:w-auto px-2.5 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition ${selectedShift === 'fullday' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}">All Shift (Full Day)</button>
             </div>
           </div>
@@ -729,7 +742,8 @@
       for (let i = 1; i <= 70; i++) {
         const student = studentsData.find(s => {
           if (Number(s.desk) !== i) return false;
-          if (selectedShift === 'fullday') return true;
+          if (selectedShift === 'night') return s.shift === 'night';
+          if (selectedShift === 'fullday') return s.shift !== 'night';
           return s.shift === selectedShift || s.shift === 'fullday';
         });
 
@@ -1484,7 +1498,7 @@
     window.openEditShiftFeesModal = function() {
       const modal = document.getElementById('modalContent');
       modal.innerHTML = `
-        <h3 class="text-base sm:text-lg font-bold text-white mb-3">Edit Shift Monthly Pricing</h3>
+        <h3 class="text-base sm:text-lg font-bold text-white mb-3">Edit Shift Monthly Pricing & Tag</h3>
         <div class="space-y-3 text-xs">
           <div class="grid grid-cols-2 gap-3">
             <div>
@@ -1510,9 +1524,13 @@
             <label class="block text-slate-400 mb-1">All Shift (Full Day) (₹)</label>
             <input type="number" id="feeFullDay" value="${systemSettings.fullDayFee}" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
           </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Night Shift Tag (e.g. Coming Soon — leave blank to remove)</label>
+            <input type="text" id="nightShiftTagInput" value="${escapeHtml(systemSettings.nightShiftTag || '')}" placeholder="Coming Soon" class="w-full bg-[#050914] border border-slate-700 rounded-xl px-3 py-2 text-white">
+          </div>
           <div class="flex justify-end gap-2 pt-3">
             <button onclick="closeModal()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-xl font-bold">Cancel</button>
-            <button onclick="saveShiftFees()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold">Update Fees</button>
+            <button onclick="saveShiftFees()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold">Update Fees & Tag</button>
           </div>
         </div>
       `;
@@ -1525,9 +1543,11 @@
       systemSettings.shift3Fee = parseFloat(document.getElementById('feeShift3').value) || 250;
       systemSettings.nightShiftFee = parseFloat(document.getElementById('feeNightShift').value) || 300;
       systemSettings.fullDayFee = parseFloat(document.getElementById('feeFullDay').value) || 500;
+      systemSettings.nightShiftTag = document.getElementById('nightShiftTagInput').value.trim();
       syncSettings();
       closeModal();
-      showToast("Shift fees updated successfully!", "success");
+      renderUnifiedHomepage();
+      showToast("Shift fees & Night Shift tag updated successfully!", "success");
     };
 
     window.openAdmissionModal = function(targetDesk = null) {
@@ -1628,8 +1648,9 @@
 
       const seatConflict = studentsData.find(s => {
         if (Number(s.desk) !== desk) return false;
-        if (shift === 'fullday' || s.shift === 'fullday') return true;
-        return s.shift === shift;
+        if (shift === 'night') return s.shift === 'night';
+        if (shift === 'fullday') return s.shift !== 'night';
+        return s.shift === shift || s.shift === 'fullday';
       });
 
       if (seatConflict) {
